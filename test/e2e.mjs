@@ -75,6 +75,11 @@ async function execute({ name, run }) {
 const row = (page, text) => page.locator('.rows .item', { hasText: text })
 const group = (page, text) => page.locator('.rows .group', { hasText: text })
 const by = (page, name) => page.locator('.modes label', { hasText: name }).click()
+async function layout(page, name) {
+  await click(page.locator('header'), 'View options')
+  await page.locator('#view').getByLabel(name, { exact: true }).click()
+  await page.keyboard.press('Escape')
+}
 async function expand(page) {
   await click(page.locator('header'), 'View options')
   await click(page, 'Expand all')
@@ -123,6 +128,11 @@ test('10,000 bookmarks: import, reopen, search and scroll stay responsive', asyn
     await page.locator('.scroll').evaluate(async el => { for (let i = 1; i <= 20; i++) { el.scrollTop = el.scrollHeight * i / 20; await new Promise(r => setTimeout(r, 30)) } })
     await row(page, 'Bookmark #9590 with').waitFor()
     assert.ok(await page.locator('.row').count() < 50, 'rows must be virtual')
+    await layout(page, 'Cards')
+    await page.locator('.scroll').evaluate(async el => { for (let i = 1; i <= 20; i++) { el.scrollTop = el.scrollHeight * i / 20; await new Promise(r => setTimeout(r, 30)) } })
+    await row(page, 'Bookmark #9599 with').waitFor()
+    assert.ok(await page.locator('.row').count() < 60, 'cards must be virtual')
+    await layout(page, 'List')
     const using = Math.max(0, ...await page.evaluate(() => longTasks))
     assert.deepEqual(page.errors, [])
     await page.close()
@@ -279,6 +289,75 @@ test('drag: bookmarks into folders and tags, folders into folders, never into th
   })
   await row(page, 'Dropped link').waitFor()
   assert.deepEqual(page.errors, [])
+})
+
+//the permission prompt and the screenshot need a real window, so both are stood in for
+const camera = (page, color) => page.evaluate(color => {
+  let allowed = false
+  chrome.permissions.request = async () => allowed = true
+  chrome.permissions.contains = async () => allowed
+  chrome.permissions.remove = async () => { allowed = false; return true }
+  window.shots = 0
+  chrome.tabs.captureVisibleTab = async () => {
+    window.shots++
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 900
+    const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 1200, 900)
+    return c.toDataURL('image/jpeg')
+  }
+}, color)
+const pixel = img => img.evaluate(async el => { await el.decode(); const c = document.createElement('canvas').getContext('2d'); c.drawImage(el, 0, 0); return [el.naturalWidth, el.naturalHeight, ...c.getImageData(9, 9, 1, 1).data].map(n => Math.round(n / 10) * 10) })
+
+test('covers: off until asked, taken on save, travel by file, can be removed', async ({ open, device }) => {
+  const page = await open(), footer = page.locator('footer')
+  await bring(page, file('a.json', small))
+  await expand(page)
+  await layout(page, 'Cards')
+  await camera(page, '#c81e1e')
+  await visiting(page, 'https://one.test/', 'First')
+  await click(footer, 'Save')
+  await row(page, 'First').waitFor()
+  await page.waitForTimeout(1200)
+  assert.equal(await page.evaluate(() => shots), 0, 'nothing is photographed before it is turned on')
+  await click(page.locator('header'), 'View options')
+  await click(page, 'Set up covers')
+  await page.getByLabel('Take a picture of pages I save').click()
+  await shot(page, 'settings')
+  await click(page.locator('.sheet'), 'Close')
+  //the saved page in front had no cover yet
+  await row(page, 'First').locator('.photo').waitFor()
+  assert.deepEqual(await pixel(row(page, 'First').locator('.photo')), [480, 300, 200, 30, 30, 260])
+  await visiting(page, 'https://two.test/', 'Second')
+  await click(footer, 'Save')
+  await row(page, 'Second').locator('.photo').waitFor()
+  assert.equal(await page.locator('.photo').count(), 2)
+  await shot(page, 'cards')
+  assert.deepEqual((await levels(page)).slice(2, 6), ['Work', '-Alpha', '-Docs', '--Beta'])
+  //a cover removed on purpose stays away
+  await row(page, 'First').hover()
+  await click(row(page, 'First'), 'Edit')
+  await shot(page, 'edit-cover')
+  await click(page.locator('.sheet'), 'Remove cover')
+  await page.locator('.sheet .photo').waitFor({ state: 'detached' })
+  await click(page.locator('.sheet'), 'Close')
+  await visiting(page, 'https://one.test/', 'First')
+  await page.waitForTimeout(1200)
+  assert.equal(await page.locator('.photo').count(), 1)
+  const sent = await take(page), b = await (await device()).open()
+  await bring(b, sent)
+  await layout(b, 'Cards')
+  await row(b, 'Second').locator('.photo').waitFor()
+  await bring(b, sent, false)
+  await b.getByText('Everything in this file is already here.').waitFor()
+  await click(b.locator('.sheet'), 'Close')
+  //arrows move across and down the grid
+  await b.locator('#outline').focus()
+  await b.keyboard.press('Home')
+  const at = async () => { await b.waitForTimeout(60); return b.locator('.rows [data-active=true]').getAttribute('aria-label') }
+  for (let n = 0; n < 9 && !(await at()).startsWith('Unsorted'); n++) await b.keyboard.press('ArrowDown')
+  const seen = []
+  for (const key of ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) { await b.keyboard.press(key); seen.push(await at()) }
+  assert.deepEqual(seen, ['Second', 'First', 'Delta', 'Gamma', 'Second'])
+  assert.deepEqual([...page.errors, ...b.errors], [])
 })
 
 test('select several, then move and tag them; keyboard only', async ({ open }) => {

@@ -21,6 +21,17 @@ export function useWindow(box: RefObject<HTMLElement>, heights: number[]) {
   return { tops, total, at, top: y, size, from: Math.max(0, at(y) - OVERSCAN), to: Math.min(heights.length, at(y + size) + 1 + OVERSCAN), onScroll: (e: JSX.TargetedEvent<HTMLElement>) => setTop(e.currentTarget.scrollTop) }
 }
 
+export function useWidth(box: RefObject<HTMLElement>): number {
+  const [width, setWidth] = useState(360)
+  useLayoutEffect(() => {
+    const el = box.current!, read = () => setWidth(el.clientWidth), observer = new ResizeObserver(read)
+    read()
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return width
+}
+
 /** Keeps a row fully in view, below anything pinned to the top. */
 export function scrollToRow(el: HTMLElement, top: number, height: number, pinned = 0) {
   if (top < el.scrollTop + pinned) el.scrollTop = top - pinned

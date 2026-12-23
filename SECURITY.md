@@ -12,10 +12,12 @@ Please don't describe a vulnerability in a public issue. Use **Report a vulnerab
 | `tabs` | Reads the title and address of the current tab to show whether it is saved, and to save it. Chrome describes this as reading your browsing history |
 | `favicon` | Shows site icons that Chrome already has on this device |
 | `unlimitedStorage` | Keeps Chrome from clearing your bookmarks when space is low |
+| Access to websites (optional) | Only requested if you turn on covers. Chrome requires it to take a picture of the current tab. Pebble doesn't read or change pages, and turning covers off gives the access back |
 
-Pebble asks for no access to websites. Its content security policy sets `connect-src 'none'`, so its pages can't send requests.
+Pebble's content security policy sets `connect-src 'none'`, so its pages can't send requests.
 
 ## Limits
 
-- Bookmarks and exported files are not encrypted. Anyone who can use your browser profile or read the file can read them
+- Covers are pictures of pages as you saw them, and can include private content
+- Bookmarks, covers and exported files are not encrypted. Anyone who can use your browser profile or read the file can read them
 - Imported files are treated as untrusted: only known fields are read, and only `http` and `https` addresses are kept

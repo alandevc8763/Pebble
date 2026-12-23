@@ -103,6 +103,35 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .pinned { position: absolute; inset: 0 0 auto; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 2px 6px #0001 }
 .pinned .row { height: 32px; cursor: pointer }
 
+/* Cards */
+.cover { display: grid; place-items: center; flex: none; aspect-ratio: 1.6; overflow: hidden; background: hsl(var(--hue) 28% 91%) }
+.cover .photo { width: 100%; height: 100%; object-fit: cover; object-position: top }
+.cover .initial, .cover img:not(.photo) { width: 30px; height: 30px; font-size: 17px; border-radius: 7px }
+.rows > .card { inset: 0 auto auto; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); overflow: hidden }
+.card a { flex-direction: column; align-items: stretch; gap: 0; padding: 0; white-space: normal }
+.card .text { flex: 1; min-height: 0; padding: 6px 9px }
+.card .text .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 12.5px; line-height: 1.3; font-weight: 500 }
+.card .meta { font-size: 11px }
+.card .fav { position: absolute; inset: auto 8px 8px auto }
+.card:has(.fav) .meta { padding-inline-end: 16px }
+.card .mark { position: absolute; inset: 8px auto auto 8px }
+.card .check { background: none }
+.card:hover .check { opacity: 1 }
+.card .actions { inset: 5px 5px auto auto; padding: 0; border-radius: 8px; background: var(--raise); box-shadow: 0 1px 4px #0003 }
+.card[aria-selected=true] { border-color: var(--accent) }
+.card[aria-selected=true] .check { background: none }
+.card[data-here=true] { box-shadow: inset 0 0 0 1.5px var(--accent); border-color: var(--accent) }
+.card[data-trashed=true] .cover { opacity: .6 }
+@media (prefers-color-scheme: dark) { .cover { background: hsl(var(--hue) 16% 24%) } .cover .photo { filter: brightness(.9) } }
+.hint, .link { padding: 2px 4px; margin-inline-start: -4px; color: var(--accent); text-align: start; font-size: 12px }
+.hint { margin: -6px 0 12px -4px }
+.hint:hover, .link:hover { text-decoration: underline }
+.picture { display: flex; gap: 12px }
+.picture .cover { width: 136px; border: 1px solid var(--line); border-radius: 9px }
+.picture > div { display: grid; gap: 4px; align-content: center; justify-items: start }
+.tick { display: flex; align-items: flex-start; gap: 8px; cursor: pointer }
+.tick input { flex: none; margin: 3px 0 0; accent-color: var(--accent) }
+
 /* Footer */
 footer { display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 8px 10px 8px 12px; border-top: 1px solid var(--line) }
 footer strong { flex: 1 }
@@ -150,7 +179,7 @@ footer[data-picking=true] .plain { width: 36px; padding: 0 }
 .choice[aria-selected=true], .choice[aria-selected=true] > svg { color: var(--accent) }
 .fields { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 8px 16px 20px }
 .fields > label, .field { display: grid; gap: 5px; font-weight: 600 }
-.fields input:not([type=file], .chips input), .fields select, .fields textarea, .chips { width: 100%; min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); color: var(--ink); font: inherit; font-weight: 400; resize: vertical }
+.fields input:not([type=file], [type=checkbox], .chips input), .fields select, .fields textarea, .chips { width: 100%; min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); color: var(--ink); font: inherit; font-weight: 400; resize: vertical }
 .fields p { margin: 0; color: var(--soft) }
 .fields em, .fields p.warn { color: var(--danger); font-style: normal }
 .fields section { display: grid; gap: 10px; justify-items: start; padding-bottom: 20px }

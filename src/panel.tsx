@@ -4,7 +4,7 @@ import { t } from './i18n'
 import { Outline, type Edit } from './outline'
 import { AddTagsSheet, BookmarkSheet, FolderPicker, FolderSheet, SettingsSheet, TagSheet } from './sheets'
 import {
-  clearSelection, editing, foldAll, folderName, load, move, notify, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
+  autoCovers, clearSelection, editing, foldAll, folderName, load, move, notify, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
   targetFolder, toast, total, trash, tree, view, type View
 } from './store'
 import { Icon, IconButton } from './ui'
@@ -16,10 +16,11 @@ function Choices<K extends 'sort' | 'rows' | 'open'>({ name, title, options }: {
     <label key={value}><input type="radio" name={name} checked={view.value[name] === value} onChange={() => setView({ [name]: value })} />{label}</label>)}</fieldset>
 }
 
-const ViewMenu = () => (
+const ViewMenu = ({ onCovers }: { onCovers: () => void }) => (
   <div id="view" popover="auto" role="dialog" aria-label={t('view')}>
     <Choices name="sort" title={t('sort')} options={[['newest', t('newest')], ['oldest', t('oldest')], ['title', t('byTitle')], ['site', t('bySite')]]} />
-    <Choices name="rows" title={t('rows')} options={[['comfortable', t('comfortable')], ['compact', t('compact')]]} />
+    <Choices name="rows" title={t('rows')} options={[['comfortable', t('comfortable')], ['compact', t('compact')], ['cards', t('cards')]]} />
+    {view.value.rows === 'cards' && !autoCovers.value && <button type="button" class="hint" onClick={onCovers}>{t('coversHint')}</button>}
     <Choices name="open" title={t('openIn')} options={[['new', t('newTab')], ['current', t('thisTab')]]} />
     <div class="pair">
       <button type="button" class="plain" onClick={() => foldAll(true)}>{t('expandAll')}</button>
@@ -94,7 +95,7 @@ function App() {
           <button class="icon" disabled={!ready} title={t('newFolder')} aria-label={t('newFolder')} onClick={() => setOpen({ sheet: 'folder' })}><Icon name="plus" /></button>
           <button class="icon" popovertarget="view" title={t('view')} aria-label={t('view')}><Icon name="sort" /></button>
         </div>
-        <ViewMenu />
+        <ViewMenu onCovers={() => { document.getElementById('view')?.hidePopover(); setOpen({ sheet: 'settings' }) }} />
       </header>
       <main inert={busy}><Main onSettings={() => setOpen({ sheet: 'settings' })} onEdit={setOpen} /></main>
       <footer inert={busy} data-picking={n > 0}>

@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { t } from './i18n'
-import { allTags } from './store'
+import { allTags, picture, wantPicture } from './store'
 import { cleanTag, host } from './tree'
 import type { Children } from './virtual'
 
@@ -44,7 +44,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
   useLayoutEffect(() => {
     const before = document.activeElement as HTMLElement | null
     ;(box.current!.querySelector<HTMLElement>('[data-first]') ?? box.current!).focus()
-    return () => { requestAnimationFrame(() => before?.isConnected && before.focus()) }
+    return () => { requestAnimationFrame(() => { if (document.activeElement === document.body && before?.isConnected) before.focus() }) }
   }, [])
   return (
     <div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box}
@@ -84,6 +84,13 @@ export function SiteIcon({ url }: { url: string }) {
     const img = e.currentTarget
     if (pixels(img) === await globe) plain.value = new Set(plain.value).add(h)
   }} />
+}
+
+/** The stored picture, or a plain card in the site's colour. */
+export function CoverImage({ url }: { url: string }) {
+  const data = picture(url)
+  useEffect(() => { if (data === undefined) wantPicture(url) }, [url, data])
+  return <span class="cover" style={{ '--hue': String(hue(host(url))) }}>{data ? <img class="photo" src={data} alt="" draggable={false} /> : data === null && <SiteIcon url={url} />}</span>
 }
 
 export function Mark({ text, words }: { text: string; words: string[] }) {

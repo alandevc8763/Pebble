@@ -70,6 +70,13 @@ const tests = {
     const d = data([mark('1', 1, { tags: ['a,b', '中文'], note: 'x\n"y"' }), bury('2', 3)], [col('c', 'C')])
     assert.deepEqual(parse(serialize(d)).data, d)
   },
+  'covers: exported on request, checked on the way in'() {
+    const d = data([mark('1', 1)]), ok = { key: 'https://x.test/1', data: 'data:image/webp;base64,AAAA', updatedAt: 3 }
+    assert.deepEqual(parse(serialize(d, [ok])).covers, [ok])
+    assert.ok(!serialize(d).includes('covers'))
+    const bad = ['https://evil.test/x.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,"><b>', 5].map(x => ({ ...ok, data: x }))
+    assert.deepEqual(parse(serialize(d, [...bad, { ...ok, data: '' }])).covers.map(c => c.data), [''])
+  },
   'CSV: quotes, line breaks, nested folders, dates'() {
     const { data: d } = parse('\uFEFFid,title,note,excerpt,url,folder,tags,created,cover,highlights,favorite\r\n1,"A, ""b""","l1\nl2",,https://a.test/,Dev / Web,"x, y",2024-01-02T03:04:05.000Z,,,true\r\n2,B,,ex,https://b.test/,Unsorted,,1704164645,,,false\r\n')
     const [a, b] = d.bookmarks

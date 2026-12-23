@@ -1,12 +1,13 @@
+import { isCover, type Cover } from './covers'
 import { isWeb, live, type Bookmark, type Collection, type Data, type Tombstone } from './model'
 
 export class FileError extends Error { constructor(readonly reason: 'unknown' | 'newer' | 'empty') { super(reason) } }
-export interface Parsed { data: Data; foreign: boolean; skipped: number }
+export interface Parsed { data: Data; covers: Cover[]; foreign: boolean; skipped: number }
 
 const VERSION = 1
 
-export const serialize = (data: Data): string =>
-  JSON.stringify({ format: 'pebble', version: VERSION, exportedAt: new Date().toISOString(), ...data })
+export const serialize = (data: Data, covers: Cover[] = []): string =>
+  JSON.stringify({ format: 'pebble', version: VERSION, exportedAt: new Date().toISOString(), ...data, ...(covers.length && { covers }) })
 
 export function parse(content: string): Parsed {
   const body = content.replace(/^\uFEFF/, '').trimStart()
@@ -35,6 +36,7 @@ function fromPebble(body: string): Parsed {
   })
   return {
     foreign: false,
+    covers: (Array.isArray(json.covers) ? json.covers as any[] : []).flatMap(c => c && str(c.key) && (c.data === '' || isCover(c.data)) ? [{ key: c.key, data: c.data, updatedAt: num(c.updatedAt) }] : []),
     data: {
       bookmarks: clean<Bookmark>(json.bookmarks, r => isWeb(r.url) ? {
         id: r.id, url: r.url, title: str(r.title) || r.url, note: str(r.note),
@@ -77,7 +79,7 @@ function builder() {
         collectionId: b.collectionId ?? null, favorite: !!b.favorite, createdAt, updatedAt: createdAt, trashedAt: null
       })
     },
-    done: (): Parsed => ({ data, foreign: true, skipped })
+    done: (): Parsed => ({ data, covers: [], foreign: true, skipped })
   }
 }
 const tagList = (s: string | null | undefined) => [...new Set((s || '').split(',').map(x => x.trim()).filter(Boolean))]

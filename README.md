@@ -9,7 +9,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, by tag and by date" width="1000" />
+  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, by tag, and by date as cover cards" width="1000" />
 </p>
 
 ## Features
@@ -18,6 +18,7 @@
 - **Fast with large libraries**: with 10,000 test bookmarks it opened in about 0.13 seconds on an Apple silicon Mac
 - **Everything in one tree**: nested folders open in place, and stay in view at the top as you scroll through them
 - **Four ways to group**: folders, tags, sites or dates, each with its own levels
+- **Lists or cover cards**: covers are pictures taken on your own device, never downloaded
 - **Quick to tidy**: drag bookmarks and folders, select several to move or tag, and undo
 - **Knows the page you're on**: the bottom bar shows whether it's saved and where
 - **Search as you type**: titles, addresses, notes, folders, and tags such as `#design`
@@ -68,7 +69,17 @@ See [SECURITY.md](SECURITY.md) for permissions and how to report a problem.
 | Sites | One group per site, the largest first |
 | Dates | Today, yesterday, past 7 and 30 days, then year and month |
 
-**View options** has sorting, compact rows, whether bookmarks open in a new tab or the current one, and expand or collapse all. These choices are remembered on each device and are not part of the exported file.
+**View options** has the layout (list, compact list or cover cards), sorting, whether bookmarks open in a new tab or the current one, and expand or collapse all. These choices are remembered on each device and are not part of the exported file.
+
+### Covers
+
+Other bookmark managers download cover images. Pebble doesn't use the network, so it makes its own:
+
+- Turn on **Settings → Covers** and Pebble takes a picture of the visible part of a page when you save it, or when you open a saved page that has no cover while the panel is open. This is off until you turn it on, and Chrome asks for access to websites first
+- Or choose a picture yourself when editing a bookmark
+- Bookmarks without a cover get a plain card in a color of their own
+
+A cover shows what you saw, which can include private content on pages you're signed in to. Covers stay on the device unless you include them when you export.
 
 ### Mouse and keyboard
 
@@ -78,7 +89,7 @@ See [SECURITY.md](SECURITY.md) for permissions and how to report a problem.
 
 ### Several devices
 
-**Export file** in Settings creates `pebble-<date>.json` with every bookmark, folder and tag. Importing it on another device merges, it does not replace:
+**Export file** in Settings creates `pebble-<date>.json` with every bookmark, folder and tag, and covers if you want them. Importing it on another device merges, it does not replace:
 
 - If both devices changed the same bookmark, the later change wins. This compares whole bookmarks and relies on each device's clock
 - The same address or folder created on both devices becomes one
@@ -105,6 +116,7 @@ Pebble follows the system language: Traditional Chinese on systems set to it, En
 src/
   model.ts        Data types, merging, search. Pure functions
   tree.ts         Grouping by folder, tag, site or date, and sorting. Pure functions
+  covers.ts       Takes and scales cover pictures
   files.ts        Export format, and the Pebble, HTML and CSV readers
   db.ts           IndexedDB. One change is one transaction
   store.ts        State, and every action the interface can take

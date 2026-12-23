@@ -6,10 +6,11 @@ import {
   toggle, trash, trashed, tree, view, visit, type Dragged
 } from './store'
 import { cleanTag, host, type GroupRow, type GroupType, type TreeRow } from './tree'
-import { Danger, Icon, IconButton, Mark, SiteIcon, type IconName } from './ui'
-import { place, scrollToRow, useWindow } from './virtual'
+import { Danger, Icon, IconButton, CoverImage, Mark, SiteIcon, type IconName } from './ui'
+import { place, scrollToRow, useWidth, useWindow } from './virtual'
 
 const GROUP = 32, PINNED = 3
+const CARD = 150, GAP = 8, EDGE = 10
 const icons: Record<GroupType, IconName> = { folder: 'folder', tag: 'tag', site: 'folder', date: 'date', favorites: 'star', unsorted: 'inbox', untagged: 'inbox', trash: 'trash' }
 const inset = (depth: number) => ({ paddingInlineStart: `${8 + Math.min(depth, 8) * 16}px` })
 
@@ -29,7 +30,21 @@ function dropped(data: DataTransfer): Dragged | undefined {
 export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
   const rows = tree.value, compact = view.value.rows === 'compact', height = compact ? 30 : 46
   const box = useRef<HTMLDivElement>(null)
-  const heights = useMemo(() => rows.map(r => r.kind === 'item' ? height : GROUP), [rows, height])
+  const cards = view.value.rows === 'cards', wide = useWidth(box) - 2 * EDGE
+  const columns = Math.max(1, Math.min(6, Math.floor((wide + GAP) / (CARD + GAP)))), cardWidth = Math.floor((wide - GAP * (columns - 1)) / columns)
+  const cardHeight = Math.round(cardWidth * 0.625) + 60
+  //cards of one line share a top: only the last of them takes up height
+  const { heights, column } = useMemo(() => {
+    const column: number[] = []
+    const heights = rows.map((r, i) => {
+      if (r.kind !== 'item') { column.push(0); return GROUP }
+      if (!cards) { column.push(0); return height }
+      const before = rows[i - 1], next = rows[i + 1]
+      column.push(before?.kind === 'item' ? (column[i - 1]! + 1) % columns : 0)
+      return column[i] === columns - 1 || next?.kind !== 'item' ? cardHeight + GAP : 0
+    })
+    return { heights, column }
+  }, [rows, height, cards, columns, cardHeight])
   const w = useWindow(box, heights)
   const [active, setActive] = useState<string>()
   const [over, setOver] = useState<string>()
@@ -50,16 +65,27 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
     const next = Math.max(0, Math.min(rows.length - 1, to)), r = rows[next]
     if (!r) return
     setActive(r.key)
-    scrollToRow(box.current!, w.tops[next]!, heights[next]!, Math.min(r.depth, PINNED) * GROUP)
+    scrollToRow(box.current!, w.tops[next]!, cards && r.kind === 'item' ? cardHeight : heights[next]!, Math.min(r.depth, PINNED) * GROUP)
+  }
+  /** To the line above or below, keeping the column. */
+  const line = (by: 1 | -1) => {
+    if (index < 0) return go(0)
+    let i = index
+    while (rows[i] && w.tops[i] === w.tops[index]) i += by
+    if (!rows[i]) return
+    let first = i, last = i
+    while (first > 0 && w.tops[first - 1] === w.tops[i]) first--
+    while (last < rows.length - 1 && w.tops[last + 1] === w.tops[i]) last++
+    go(Math.min(first + column[index]!, last))
   }
   const onKeyDown = (e: KeyboardEvent) => {
     //buttons inside a row handle their own keys
     if (e.target !== box.current || e.metaKey || e.ctrlKey || e.altKey) return
     const r = rows[index]
     const act: Record<string, (() => void) | undefined> = {
-      ArrowDown: () => go(index + 1), ArrowUp: () => go(index < 0 ? 0 : index - 1), Home: () => go(0), End: () => go(rows.length - 1),
-      ArrowRight: r?.kind === 'group' ? () => r.open ? go(index + 1) : toggle(r) : undefined,
-      ArrowLeft: r ? () => r.kind === 'group' && r.open ? toggle(r) : r.parent >= 0 && go(r.parent) : undefined,
+      ArrowDown: () => line(1), ArrowUp: () => line(-1), Home: () => go(0), End: () => go(rows.length - 1),
+      ArrowRight: r?.kind === 'group' ? () => r.open ? go(index + 1) : toggle(r) : cards && rows[index + 1]?.kind === 'item' ? () => go(index + 1) : undefined,
+      ArrowLeft: r ? () => cards && rows[index - 1]?.kind === 'item' && r.kind === 'item' ? go(index - 1) : r.kind === 'group' && r.open ? toggle(r) : r.parent >= 0 && go(r.parent) : undefined,
       Enter: r?.kind === 'group' ? () => toggle(r) : r?.kind === 'item' ? () => void visit(r.b) : undefined,
       ' ': r?.kind === 'group' ? () => toggle(r) : r?.kind === 'item' && !r.b.trashedAt ? () => select(r.key, r.b.id, e.shiftKey) : undefined,
       e: r?.kind === 'item' && !r.b.trashedAt ? () => { editing.value = r.b } : undefined,
@@ -138,20 +164,18 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
       by !== 'folders' && b.collectionId ? folderName(b.collectionId) : '',
       ...b.tags.map(cleanTag).filter(x => x && rows[r.parent]?.key !== `tag:${x}`).map(x => '#' + x)
     ].filter(Boolean).join('  ')
-    const site = by === 'sites' ? '' : host(b.url), brief = view.value.rows === 'compact' && !!site
+    const site = by === 'sites' ? '' : host(b.url), brief = view.value.rows !== 'comfortable' && !!site
+    const check = !b.trashedAt && <button type="button" class="check" role="checkbox" aria-checked={selection.value.has(b.id)} aria-label={t('select', b.title)} tabIndex={tab}
+      onClick={e => { e.preventDefault(); e.stopPropagation(); select(r.key, b.id, e.shiftKey) }}><Icon name="check" /></button>
     return <>
-      <a href={isWeb(b.url) ? b.url : undefined} target="_blank" rel="noreferrer" tabIndex={-1} title={`${b.title}\n${b.url}${b.note ? '\n\n' + b.note : ''}`} style={inset(r.depth)}
+      <a href={isWeb(b.url) ? b.url : undefined} target="_blank" rel="noreferrer" tabIndex={-1} title={`${b.title}\n${b.url}${b.note ? '\n\n' + b.note : ''}`} style={cards ? undefined : inset(r.depth)}
         onClick={e => {
           if (b.trashedAt) return e.preventDefault()
           if (e.shiftKey || (picking && !e.metaKey && !e.ctrlKey)) { e.preventDefault(); select(r.key, b.id, e.shiftKey) }
           else if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); void visit(b) }
         }}>
-        <span class="gap" />
-        <span class="mark">
-          <SiteIcon url={b.url} />
-          {!b.trashedAt && <button type="button" class="check" role="checkbox" aria-checked={selection.value.has(b.id)} aria-label={t('select', b.title)} tabIndex={tab}
-            onClick={e => { e.preventDefault(); e.stopPropagation(); select(r.key, b.id, e.shiftKey) }}><Icon name="check" /></button>}
-        </span>
+        {cards ? <><CoverImage url={b.url} />{check && <span class="mark">{check}</span>}</>
+          : <><span class="gap" /><span class="mark"><SiteIcon url={b.url} />{check}</span></>}
         <span class="text">
           <span class="title"><Mark text={b.title} words={hits} /></span>
           <span class="meta">{site}{!brief && <>{site && extra && ' · '}{extra}</>}</span>
@@ -187,7 +211,7 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
             if (r.kind === 'group') return <div {...common} class="row group" aria-expanded={r.open} aria-label={`${r.title}, ${r.count}`} draggable={r.type === 'folder'}
               onClick={() => toggle(r)} onDragStart={e => lift(e, { folder: r.id })}>{Group({ r })}</div>
             if (r.kind === 'empty') return <div {...common} class="row none"><span style={inset(r.depth)}>{t('emptyFolder')}</span></div>
-            return <div {...common} class="row item" aria-label={r.b.title} aria-selected={selection.value.has(r.b.id)} data-here={!!here && urlKey(r.b.url) === here} data-trashed={!!r.b.trashedAt} draggable={!r.b.trashedAt}
+            return <div {...common} class={cards ? 'row item card' : 'row item'} style={cards ? { ...place(w.tops[i]!, cardHeight), insetInlineStart: `${EDGE + column[i]! * (cardWidth + GAP)}px`, width: `${cardWidth}px` } : common.style} aria-label={r.b.title} aria-selected={selection.value.has(r.b.id)} data-here={!!here && urlKey(r.b.url) === here} data-trashed={!!r.b.trashedAt} draggable={!r.b.trashedAt}
               onDragStart={e => lift(e, { ids: selection.value.has(r.b.id) ? [...selection.value] : [r.b.id] })}>{Item({ r, b: r.b })}</div>
           })}
         </div>

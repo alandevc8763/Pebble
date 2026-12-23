@@ -120,6 +120,8 @@ function byDate(marks: Bookmark[], now: number, oldestFirst: boolean, l: Labels)
 export interface Arrange {
   marks: Bookmark[]; folders: Collection[]; by: By; sort: Sort; labels: Labels; now: number
   searching: boolean
+  /** Bookmarks above nested groups. Cards aren't indented, so they must directly follow their own heading. */
+  itemsFirst?: boolean
   /** groups whose open state differs from the default */
   flipped: ReadonlySet<string>
 }
@@ -128,7 +130,7 @@ export interface Arrange {
 export const opensByDefault = (type: GroupType, id: string, searching: boolean): boolean =>
   searching ? type !== 'trash' : type === 'unsorted' || type === 'untagged' || (type === 'date' && !/^\d+$/.test(id))
 
-export function arrange({ marks, folders, by, sort, labels, now, searching, flipped }: Arrange): TreeRow[] {
+export function arrange({ marks, folders, by, sort, labels, now, searching, itemsFirst, flipped }: Arrange): TreeRow[] {
   const top = by === 'folders' ? byFolder(marks, folders, !searching, labels)
     : by === 'tags' ? byTag(marks, labels) : by === 'sites' ? bySite(marks) : byDate(marks, now, sort === 'oldest', labels)
   const rows: TreeRow[] = []
@@ -136,8 +138,10 @@ export function arrange({ marks, folders, by, sort, labels, now, searching, flip
     const open = opensByDefault(n.type, n.id, searching) !== flipped.has(n.key), me = rows.length
     rows.push({ kind: 'group', key: n.key, type: n.type, id: n.id, title: n.title, depth, count: n.count, open, parent })
     if (!open) return
-    for (const k of n.kids) emit(k, depth + 1, me)
+    const nested = () => { for (const k of n.kids) emit(k, depth + 1, me) }
+    if (!itemsFirst) nested()
     for (const b of n.items) rows.push({ kind: 'item', key: `${n.key}/${b.id}`, b, depth: depth + 1, parent: me })
+    if (itemsFirst) nested()
     if (!n.kids.length && !n.items.length) rows.push({ kind: 'empty', key: `${n.key}/empty`, depth: depth + 1, parent: me })
   }
   for (const n of top) emit(n, 0, -1)

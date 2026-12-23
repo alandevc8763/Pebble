@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'preact/hooks'
 import { choice, choose, locale, names, t } from './i18n'
-import { branch, isWeb, type Bookmark } from './model'
+import { branch, isWeb, urlKey, type Bookmark } from './model'
 import {
-  addTags, clearSelection, edit, exportFile, folderRows, folders, importFile, lastExport, readFile, removeFolder, removeTag, renameTag, saveFolder,
+  addTags, autoCovers, chooseCover, clearSelection, fillCover, pageKey, picture, removeCover, setAutoCovers, edit, exportFile, folderRows, folders, importFile, lastExport, readFile, removeFolder, removeTag, renameTag, saveFolder,
   selection, type Preview
 } from './store'
 import { cleanTag } from './tree'
-import { Danger, Icon, Sheet, TagInput, withTyped } from './ui'
+import { CoverImage, Danger, Icon, Sheet, TagInput, withTyped } from './ui'
 import { place, scrollToRow, useWindow } from './virtual'
 
 type Close = { onClose: () => void }
@@ -120,7 +120,7 @@ export function AddTagsSheet({ onClose }: Close) {
 
 export function BookmarkSheet({ b, onClose }: Close & { b: Bookmark }) {
   const [draft, setDraft] = useState({ title: b.title, url: b.url, collectionId: b.collectionId ?? '', note: b.note })
-  const [tags, setTags] = useState(b.tags.map(cleanTag).filter(Boolean)), [bad, setBad] = useState(false)
+  const [tags, setTags] = useState(b.tags.map(cleanTag).filter(Boolean)), [bad, setBad] = useState(false), cover = picture(b.url)
   const field = (key: keyof typeof draft) => ({ value: draft[key], onInput: (e: { currentTarget: { value: string } }) => setDraft({ ...draft, [key]: e.currentTarget.value }) })
   return (
     <Sheet label={t('editBookmark')} onClose={onClose}>
@@ -131,6 +131,18 @@ export function BookmarkSheet({ b, onClose }: Close & { b: Bookmark }) {
         void edit(b, { url, title: draft.title.trim() || url, note: draft.note.trim(), collectionId: draft.collectionId || null, tags: withTyped(tags, e.currentTarget) })
         onClose()
       }}>
+        <div class="picture">
+          <CoverImage url={b.url} />
+          <div>
+            <label class="plain file">{t('choosePicture')}<input type="file" accept="image/*" onChange={e => {
+              const input = e.currentTarget, file = input.files?.[0]
+              if (file) void chooseCover(b, file)
+              input.value = ''
+            }} /></label>
+            {autoCovers.value && pageKey.value === urlKey(b.url) && <button type="button" class="link" onClick={() => fillCover(true)}>{t('photograph')}</button>}
+            {cover && <button type="button" class="link" onClick={() => removeCover(b)}>{t('removePicture')}</button>}
+          </div>
+        </div>
         <label>{t('title')}<input data-first {...field('title')} /></label>
         <label>{t('folder')}<select {...field('collectionId')}><option value="">{t('unsorted')}</option><Options /></select></label>
         <div class="field"><span>{t('tagsField')}</span><TagInput value={tags} onChange={setTags} /></div>
@@ -143,17 +155,18 @@ export function BookmarkSheet({ b, onClose }: Close & { b: Bookmark }) {
 }
 
 export function SettingsSheet({ onClose }: Close) {
-  const [preview, setPreview] = useState<Preview | string>()
+  const [preview, setPreview] = useState<Preview | string>(), [withCovers, setWithCovers] = useState(true)
   const p = typeof preview === 'object' ? preview : undefined, r = p?.result
-  const lines = r ? [['added', r.added], ['updated', r.updated], ['deleted', r.removed], ['newCollections', r.collections], ['same', r.same], ['skipped', p!.parsed.skipped]] as const : []
-  const nothing = r && !r.changes.bookmarks.length && !r.changes.collections.length
+  const lines = r ? [['added', r.added], ['updated', r.updated], ['deleted', r.removed], ['newCollections', r.collections], ['covers', p!.covers.length], ['same', r.same], ['skipped', p!.parsed.skipped]] as const : []
+  const nothing = r && !r.changes.bookmarks.length && !r.changes.collections.length && !p!.covers.length
   return (
     <Sheet label={t('settings')} onClose={onClose}>
       <div class="fields">
         <section>
           <h2>{t('export')}</h2>
           <p>{t('exportNote')}</p>
-          <button class="primary" data-first onClick={exportFile}>{t('export')}</button>
+          <button class="primary" data-first onClick={() => exportFile(withCovers)}>{t('export')}</button>
+          <label class="tick"><input type="checkbox" checked={withCovers} onChange={e => setWithCovers(e.currentTarget.checked)} />{t('withCovers')}</label>
           <p class={lastExport.value ? '' : 'warn'}>{lastExport.value ? t('lastExport', new Date(lastExport.value).toLocaleString(locale.value)) : t('neverExported')}</p>
         </section>
         <section>
@@ -175,6 +188,11 @@ export function SettingsSheet({ onClose }: Close) {
               <button class="plain" onClick={() => setPreview(undefined)}>{t('cancel')}</button>
             </div>}
           </div>}
+        </section>
+        <section>
+          <h2>{t('covers')}</h2>
+          <label class="tick"><input type="checkbox" checked={autoCovers.value} onChange={e => { const box = e.currentTarget; void setAutoCovers(box.checked).then(() => { box.checked = autoCovers.value }) }} />{t('autoCovers')}</label>
+          <p>{t('coversNote')}</p>
         </section>
         <section>
           <h2 id="language">{t('language')}</h2>

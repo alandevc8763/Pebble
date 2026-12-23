@@ -1,4 +1,5 @@
 import { batch, computed, effect, signal } from '@preact/signals'
+import { askPermission, dropPermission, fromFile, permitted, photograph, type Cover } from './covers'
 import * as db from './db'
 import { FileError, parse, serialize, type Parsed } from './files'
 import { locale, t } from './i18n'
@@ -14,10 +15,10 @@ export const lastExport = signal(Number(localStorage.getItem('exported')) || 0)
 
 /* How things are shown. Remembered on this device, never exported. */
 
-export interface View { by: By; sort: Sort; rows: 'compact' | 'comfortable'; open: 'new' | 'current' }
+export interface View { by: By; sort: Sort; rows: 'compact' | 'comfortable' | 'cards'; open: 'new' | 'current' }
 const initial: View = { by: 'folders', sort: 'newest', rows: 'comfortable', open: 'new' }
 const allowed: { [K in keyof View]: readonly View[K][] } = {
-  by: ['folders', 'tags', 'sites', 'dates'], sort: ['newest', 'oldest', 'title', 'site'], rows: ['compact', 'comfortable'], open: ['new', 'current']
+  by: ['folders', 'tags', 'sites', 'dates'], sort: ['newest', 'oldest', 'title', 'site'], rows: ['compact', 'comfortable', 'cards'], open: ['new', 'current']
 }
 const stored = <T,>(key: string, or: T): T => { try { return JSON.parse(localStorage.getItem(key)!) ?? or } catch { return or } }
 function readView(): View {
@@ -65,7 +66,7 @@ const sorted = computed(() => sortMarks(bookmarks.value, view.value.sort))
 const layout = computed<Arrange>(() => {
   const q = query.value.trim(), match = q ? matcher(q, b => b.collectionId ? paths.value.get(b.collectionId) ?? '' : '') : undefined
   return {
-    marks: match ? sorted.value.filter(match) : sorted.value, folders: folders.value, by: view.value.by, sort: view.value.sort, now: Date.now(), searching: !!q,
+    marks: match ? sorted.value.filter(match) : sorted.value, folders: folders.value, by: view.value.by, sort: view.value.sort, now: Date.now(), searching: !!q, itemsFirst: view.value.rows === 'cards',
     flipped: q ? searchFlipped.value : flipped.value,
     labels: {
       favorites: t('favorites'), unsorted: t('unsorted'), untagged: t('untagged'), trash: t('trash'),
@@ -117,7 +118,7 @@ export function notify(text: string, action?: Toast['action']) {
 
 //panels in other windows hold the same data in memory
 const others = new BroadcastChannel('pebble')
-others.onmessage = ({ data }: MessageEvent<Data>) => apply(data)
+others.onmessage = ({ data }: MessageEvent<Data & { covers: Cover[] }>) => { apply(data); showCovers(data.covers) }
 
 function apply(changes: Data) {
   batch(() => {
@@ -141,19 +142,75 @@ export async function load() {
 }
 
 /** Shows the change at once. If it can't be stored, says so and goes back to what is really on disk. */
-async function commit(changes: Partial<Data>): Promise<boolean> {
+async function commit(changes: Partial<Data>, covers: Cover[] = []): Promise<boolean> {
   const full: Data = { bookmarks: [], collections: [], ...changes }
   apply(full)
+  showCovers(covers)
   const slow = setTimeout(() => notify(t('notStoredYet')), 4000)
   try {
-    await db.save(full)
-    others.postMessage(full)
+    await db.save(full, covers)
+    others.postMessage({ ...full, covers })
     return true
   } catch {
+    pictures.value = new Map()
     await load()
     notify(t('notStored'))
     return false
   } finally { clearTimeout(slow) }
+}
+
+/* Covers */
+
+//only what has been on screen lately is kept in memory; null means there is none
+const pictures = signal<ReadonlyMap<string, string | null>>(new Map())
+const KEEP = 240
+let wanted = new Set<string>()
+
+function showCovers(list: Cover[]) {
+  if (!list.length) return
+  const next = new Map(pictures.value)
+  for (const c of list) { next.delete(c.key); next.set(c.key, c.data || null) }
+  for (const old of next.keys()) { if (next.size <= KEEP) break; next.delete(old) }
+  pictures.value = next
+}
+export const picture = (url: string) => pictures.value.get(urlKey(url))
+/** Cards on screen ask for theirs; the requests of one frame become one read. */
+export function wantPicture(url: string) {
+  const key = urlKey(url)
+  if (pictures.value.has(key)) return
+  if (!wanted.size) requestAnimationFrame(async () => {
+    const keys = [...wanted]
+    wanted = new Set()
+    const found = await db.covers(keys).catch(() => [])
+    showCovers(keys.map((k, i) => found[i] ?? { key: k, data: '', updatedAt: 0 }))
+  })
+  wanted.add(key)
+}
+
+const setCover = (url: string, data: string) => commit({}, [{ key: urlKey(url), data, updatedAt: Date.now() }])
+export const removeCover = (b: Bookmark) => setCover(b.url, '')
+export const chooseCover = (b: Bookmark, file: File) => fromFile(file).then(data => setCover(b.url, data)).catch(() => notify(t('badPicture')))
+
+export const autoCovers = signal(false)
+const readAuto = async () => { autoCovers.value = localStorage.getItem('covers') === '1' && await permitted() }
+export async function setAutoCovers(on: boolean) {
+  //asking comes first: Chrome only allows it directly after a click
+  const ok = on && await askPermission().catch(() => false)
+  localStorage.setItem('covers', ok ? '1' : '')
+  if (!on) await dropPermission().catch(() => false)
+  await readAuto()
+  if (ok) void fillCover()
+}
+
+/** Photographs the page in front if it is saved. Unless told to, leaves covers that exist or were removed on purpose. */
+export async function fillCover(replace = false): Promise<void> {
+  const b = pageMark.value
+  if (!autoCovers.value || !b) return
+  const key = urlKey(b.url)
+  if (!replace && (await db.covers([key]))[0]) return
+  const data = await photograph(url => urlKey(url) === key).catch(() => undefined)
+  if (data) await setCover(b.url, data)
+  else if (replace) notify(t('noPhoto'))
 }
 
 /* Bookmarks */
@@ -172,10 +229,16 @@ async function change(ids: Iterable<string>, set: (b: Bookmark) => Partial<Bookm
   return ok
 }
 
-export const edit = (b: Bookmark, set: Partial<Bookmark>) => change([b.id], () => set)
+export async function edit(b: Bookmark, set: Partial<Bookmark>) {
+  const ok = await change([b.id], () => set)
+  if (ok && set.url && urlKey(set.url) !== urlKey(b.url)) {
+    const [old] = await db.covers([urlKey(b.url)])
+    if (old?.data) await setCover(set.url, old.data)
+  }
+}
 export const trash = (ids: string[]) => change(ids, () => ({ trashedAt: Date.now() }), ids.length > 1 ? t('removedMany', String(ids.length)) : t('removed'))
 export const restore = (b: Bookmark) => edit(b, { trashedAt: null })
-export const purge = (list: Bookmark[]) => commit({ bookmarks: list.map(b => bury(b.id, Date.now())) })
+export const purge = (list: Bookmark[]) => commit({ bookmarks: list.map(b => bury(b.id, Date.now())) }, list.map(b => ({ key: urlKey(b.url), data: '', updatedAt: Date.now() })))
 export const trashed = () => bookmarks.value.filter(b => b.trashedAt)
 export const move = (ids: string[], to: string | null) => change(ids, () => ({ collectionId: to, trashedAt: null }), t('moved', folderName(to)))
 export const addTags = (ids: string[], tags: string[]) =>
@@ -228,7 +291,9 @@ export async function add(url: string, title: string, to: { folder?: string | nu
 }
 export async function savePage() {
   await readPage()
-  if (page.value && !pageMark.value) await add(page.value.url, page.value.title, { folder: targetFolder.value })
+  if (!page.value || pageMark.value) return
+  await add(page.value.url, page.value.title, { folder: targetFolder.value })
+  if (autoCovers.value) await fillCover(true)
 }
 
 export async function visit(b: Bookmark) {
@@ -286,10 +351,11 @@ export function drop(what: Dragged, on: GroupRow | undefined) {
 
 const everything = (): Data => ({ bookmarks: [...marks.value.values()], collections: [...cols.value.values()] })
 
-export function exportFile() {
+export async function exportFile(withCovers: boolean) {
+  const covers = withCovers ? await db.allCovers() : []
   const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([serialize(everything())], { type: 'application/json' }))
+  link.href = URL.createObjectURL(new Blob([serialize(everything(), covers)], { type: 'application/json' }))
   link.download = `pebble-${day}.json`
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
@@ -297,26 +363,44 @@ export function exportFile() {
   localStorage.setItem('exported', String(+now))
 }
 
-export interface Preview { name: string; parsed: Parsed; result: Merge }
+export interface Preview { name: string; parsed: Parsed; result: Merge; covers: Cover[] }
+
+/** Covers in the file that are newer than ours and belong to a bookmark we will have. */
+async function newerCovers({ covers }: Parsed, { changes }: Merge): Promise<Cover[]> {
+  if (!covers.length) return []
+  const all = new Map([...everything().bookmarks, ...changes.bookmarks].map(b => [b.id, b]))
+  const keys = new Set([...all.values()].filter(b => live<Bookmark>(b)).map(b => urlKey(b.url)))
+  const ours = await db.covers(covers.map(c => c.key))
+  return covers.filter((c, i) => (c.data ? keys.has(c.key) : !!ours[i]) && c.updatedAt > (ours[i]?.updatedAt ?? -1))
+}
 
 export async function readFile(file: File): Promise<Preview | string> {
   try {
     const parsed = parse(await file.text())
-    return { name: file.name, parsed, result: merge(everything(), parsed.data, parsed.foreign) }
+    const result = merge(everything(), parsed.data, parsed.foreign)
+    return { name: file.name, parsed, result, covers: await newerCovers(parsed, result) }
   } catch (e) {
     return t(e instanceof FileError ? `file_${e.reason}` as const : 'file_unknown')
   }
 }
 export async function importFile({ parsed }: Preview) {
   //worked out again: something may have changed while the preview was open
-  const { changes, added, updated, removed } = merge(everything(), parsed.data, parsed.foreign)
-  if (await commit(changes)) notify(t('imported', String(added), String(updated + removed)))
+  const result = merge(everything(), parsed.data, parsed.foreign), { changes, added, updated, removed } = result
+  if (await commit(changes, await newerCovers(parsed, result))) notify(t('imported', String(added), String(updated + removed)))
 }
 
 export function start() {
   void load()
   void navigator.storage?.persist?.()
-  const look = () => { readPage().catch(() => { page.value = undefined }) }
+  void readAuto()
+  chrome.permissions.onRemoved.addListener(readAuto)
+  let settle: ReturnType<typeof setTimeout>
+  const look = () => {
+    readPage().catch(() => { page.value = undefined })
+    //gives the page a moment to paint
+    clearTimeout(settle)
+    settle = setTimeout(() => void fillCover().catch(() => {}), 900)
+  }
   look()
   addEventListener('focus', look)
   chrome.tabs.onActivated.addListener(look)

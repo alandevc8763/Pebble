@@ -4,7 +4,7 @@ import * as db from './db'
 import { FileError, parse, serialize, type Parsed } from './files'
 import { locale, t } from './i18n'
 import { branch, bury, flatten, isWeb, live, matcher, merge, urlKey, type Bookmark, type Collection, type Data, type Merge } from './model'
-import { arrange, cleanTag, groupKeys, opensByDefault, sortMarks, type Arrange, type By, type GroupRow, type Sort } from './tree'
+import { arrange, cleanTag, groupKeys, host, opensByDefault, sortMarks, type Arrange, type By, type GroupRow, type Sort } from './tree'
 
 interface Toast { text: string; action?: { label: string; run: () => void } }
 
@@ -56,6 +56,12 @@ const paths = computed(() => {
   for (const r of folderRows.value) { at.length = r.depth; at[r.depth] = r.title.toLowerCase(); out.set(r.id, at.join('\n')) }
   return out
 })
+/** `Work / Docs`, as the user wrote it. */
+export function folderPath(id: string | null): string {
+  const up = new Map(folders.value.map(c => [c.id, c])), out: string[] = [], seen = new Set<string>()
+  for (let c = id ? up.get(id) : undefined; c && !seen.has(c.id); c = c.parentId ? up.get(c.parentId) : undefined) { seen.add(c.id); out.unshift(c.title) }
+  return out.join(' / ') || t('unsorted')
+}
 export const allTags = computed(() => {
   const n = new Map<string, number>()
   for (const b of bookmarks.value) if (!b.trashedAt) for (const x of b.tags) { const tag = cleanTag(x); if (tag) n.set(tag, (n.get(tag) || 0) + 1) }
@@ -277,22 +283,49 @@ const byUrl = computed(() => new Map(bookmarks.value.filter(b => !b.trashedAt).m
 export const pageKey = computed(() => page.value && urlKey(page.value.url))
 export const pageMark = computed(() => pageKey.value ? byUrl.value.get(pageKey.value) : undefined)
 
+/** The open bookmark as it is now, or nothing once it is deleted here or in another window. */
+export const current = computed(() => {
+  const b = editing.value && marks.value.get(editing.value.id)
+  return live<Bookmark>(b) && !b.trashedAt ? b : undefined
+})
+/** Set while the panel shows a page that was saved a moment ago. */
+export const fresh = signal(false)
+export const openEditor = (b: Bookmark, justSaved = false) => batch(() => { fresh.value = justSaved; editing.value = b })
+
+/** Folders and tags the user is likely to want: first those used for the same site, then recent ones. */
+export function suggest(b: Bookmark): { folders: string[]; tags: string[] } {
+  const site = host(b.url), folderScore = new Map<string, number>(), tagScore = new Map<string, number>()
+  const others = bookmarks.value.filter(x => x.id !== b.id && !x.trashedAt).sort((x, y) => y.createdAt - x.createdAt)
+  others.forEach((x, i) => {
+    const near = host(x.url) === site ? 100 : 0, points = near + (i < 30 ? 30 - i : 0)
+    const add = (m: Map<string, number>, k: string, n: number) => { if (n) m.set(k, (m.get(k) || 0) + n) }
+    if (x.collectionId && folderTitles.value.has(x.collectionId)) add(folderScore, x.collectionId, points)
+    for (const tag of x.tags.map(cleanTag)) if (tag) add(tagScore, tag, points + (x.collectionId && x.collectionId === b.collectionId ? 50 : 0))
+  })
+  const best = (m: Map<string, number>) => [...m].sort((x, y) => y[1] - x[1]).map(([k]) => k)
+  return { folders: best(folderScore).filter(id => id !== b.collectionId).slice(0, 3), tags: best(tagScore) }
+}
+
 async function readPage() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   page.value = isWeb(tab?.url) ? { url: tab.url, title: tab.title || tab.url } : undefined
 }
 
-export async function add(url: string, title: string, to: { folder?: string | null; tag?: string }): Promise<void> {
+export async function add(url: string, title: string, to: { folder?: string | null; tag?: string }): Promise<Bookmark | undefined> {
   const key = urlKey(url), found = bookmarks.value.find(b => urlKey(b.url) === key), now = Date.now()
   const b: Bookmark = found ? { ...found } : { id: crypto.randomUUID(), url, title, note: '', tags: [], collectionId: null, favorite: false, createdAt: now, updatedAt: now, trashedAt: null }
   if (to.folder !== undefined) b.collectionId = to.folder
   if (to.tag && !b.tags.includes(to.tag)) b.tags = [...b.tags, to.tag]
-  await commit({ bookmarks: [{ ...b, trashedAt: null, updatedAt: now }] })
+  const saved = { ...b, trashedAt: null, updatedAt: now }
+  return await commit({ bookmarks: [saved] }) ? saved : undefined
 }
 export async function savePage() {
   await readPage()
-  if (!page.value || pageMark.value) return
-  await add(page.value.url, page.value.title, { folder: targetFolder.value })
+  if (!page.value) return
+  if (pageMark.value) return openEditor(pageMark.value)
+  const saved = await add(page.value.url, page.value.title, { folder: targetFolder.value })
+  if (!saved) return
+  openEditor(saved, true)
   if (autoCovers.value) await fillCover(true)
 }
 

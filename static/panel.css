@@ -126,9 +126,6 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .hint, .link { padding: 2px 4px; margin-inline-start: -4px; color: var(--accent); text-align: start; font-size: 12px }
 .hint { margin: -6px 0 12px -4px }
 .hint:hover, .link:hover { text-decoration: underline }
-.picture { display: flex; gap: 12px }
-.picture .cover { width: 136px; border: 1px solid var(--line); border-radius: 9px }
-.picture > div { display: grid; gap: 4px; align-content: center; justify-items: start }
 .tick { display: flex; align-items: flex-start; gap: 8px; cursor: pointer }
 .tick input { flex: none; margin: 3px 0 0; accent-color: var(--accent) }
 
@@ -206,3 +203,55 @@ footer[data-picking=true] .plain { width: 36px; padding: 0 }
 .preview dt { color: var(--soft) }
 .preview dd { margin: 0; font-variant-numeric: tabular-nums }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+/* Saving and editing a bookmark */
+.sheet .bar h1 { flex: 1; display: flex; align-items: center; gap: 8px }
+.done { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); animation: pop .25s ease-out }
+.done svg { width: 12px; height: 12px; stroke-width: 2.2 }
+@keyframes pop { from { scale: .4; opacity: 0 } 60% { scale: 1.12 } }
+.editor { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.editor .scroll { padding: 6px 16px 16px }
+.hero { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; padding-bottom: 18px }
+.hero > div { min-width: 0; display: grid; gap: 4px }
+.thumb { position: relative; padding: 0; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line) }
+.thumb .cover { width: 100% }
+.thumb > span:last-child { position: absolute; inset: auto 5px 5px auto; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--raise); color: var(--soft); box-shadow: 0 1px 3px #0003 }
+.thumb:hover > span:last-child { color: var(--ink) }
+.editor textarea, .editor input:not([type=file]) { width: 100%; font: inherit; color: var(--ink) }
+.name { field-sizing: content; width: calc(100% + 7px) !important; min-height: 28px; max-height: 88px; margin-inline-start: -7px; padding: 3px 6px; border: 1px solid transparent; border-radius: 8px; background: none; resize: none; font-size: 15px !important; font-weight: 600 !important; line-height: 1.35 }
+.name:hover { background: var(--hover) }
+.name:focus { outline: 0; border-color: var(--accent); background: var(--raise) }
+.site { display: flex; align-items: center; gap: 6px; min-width: 0 }
+.site span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 14px }
+.grid > span, .grid > label { padding-top: 8px; color: var(--soft); text-align: end }
+.grid textarea, .grid input:not(.chips input), .pick, .grid .chips { min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise) }
+.grid .chips { padding: 5px }
+.grid textarea { field-sizing: content; min-height: 72px; max-height: 220px; resize: none; display: block }
+.grid textarea:focus, .grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px }
+.grid .chips input:focus { outline: 0 }
+.grid em { display: block; margin-top: 5px; color: var(--danger); font-style: normal }
+.pick { display: flex; align-items: center; gap: 8px; width: 100%; text-align: start }
+.pick:hover { background: var(--hover) }
+.pick .title { flex: 1 }
+.pick svg { color: var(--soft) }
+.pick svg:last-child { rotate: 90deg }
+.grid .ideas { margin-top: 8px }
+.grid .tagfield .ideas { margin-top: 0 }
+.ideas .chip { border: 1px dashed var(--line); background: none }
+.ideas .chip:hover { border-style: solid; background: var(--hover) }
+.when { margin: 16px 0 0; color: var(--soft); font-size: 12px; text-align: center }
+.foot { display: flex; align-items: center; gap: 10px; flex: none; padding: 10px 12px; border-top: 1px solid var(--line) }
+.foot small { flex: 1; text-align: center }
+.foot .primary { min-width: 92px }
+.delete { color: var(--danger) }
+.menu { position: fixed; inset: 134px auto auto 16px; margin: 0; padding: 5px; min-width: 180px; border: 1px solid var(--line); border-radius: 11px; background: var(--raise); color: var(--ink); box-shadow: 0 8px 28px #0003 }
+.menu label, .menu button { display: block; width: 100%; padding: 7px 10px; border-radius: 7px; text-align: start; cursor: pointer }
+.menu label:hover, .menu button:hover { background: var(--hover) }
+@media (max-width: 290px) {
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 5px }
+  .grid > span, .grid > label { text-align: start }
+  .hero { grid-template-columns: 76px 1fr }
+  .foot small { visibility: hidden }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important } }

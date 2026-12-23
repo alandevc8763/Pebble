@@ -122,5 +122,13 @@
   "photograph": "用頁面現在的畫面",
   "removePicture": "移除封面",
   "badPicture": "Pebble 無法讀取這張圖片",
-  "noPhoto": "無法拍下這個頁面的封面"
+  "noPhoto": "無法拍下這個頁面的封面",
+  "savedNow": "已儲存",
+  "openPage": "開啟頁面",
+  "changeCover": "更換封面",
+  "addNote": "加上備註",
+  "savedOn": "儲存於 $1",
+  "autosaved": "修改會自動儲存",
+  "done": "完成",
+  "delete": "刪除"
 }

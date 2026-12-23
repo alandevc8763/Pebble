@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { t } from './i18n'
 import { isWeb, urlKey, words, type Bookmark } from './model'
 import {
-  canDrop, clearSelection, drop, edit, editing, folderName, pageKey, purge, query, restore, revealed, select, selection,
+  canDrop, clearSelection, drop, edit, folderName, openEditor, pageKey, purge, query, restore, revealed, select, selection,
   toggle, trash, trashed, tree, view, visit, type Dragged
 } from './store'
 import { cleanTag, host, type GroupRow, type GroupType, type TreeRow } from './tree'
@@ -88,7 +88,7 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
       ArrowLeft: r ? () => cards && rows[index - 1]?.kind === 'item' && r.kind === 'item' ? go(index - 1) : r.kind === 'group' && r.open ? toggle(r) : r.parent >= 0 && go(r.parent) : undefined,
       Enter: r?.kind === 'group' ? () => toggle(r) : r?.kind === 'item' ? () => void visit(r.b) : undefined,
       ' ': r?.kind === 'group' ? () => toggle(r) : r?.kind === 'item' && !r.b.trashedAt ? () => select(r.key, r.b.id, e.shiftKey) : undefined,
-      e: r?.kind === 'item' && !r.b.trashedAt ? () => { editing.value = r.b } : undefined,
+      e: r?.kind === 'item' && !r.b.trashedAt ? () => openEditor(r.b) : undefined,
       Delete: r?.kind === 'item' && !r.b.trashedAt ? () => { go(index + 1); void trash([r.b.id]) } : undefined,
       Escape: selection.value.size ? clearSelection : undefined
     }
@@ -188,7 +188,7 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
           <Danger tab={tab} label={t('purge')} onClick={() => purge([b])} />
         </> : <>
           <IconButton name="star" tab={tab} label={t(b.favorite ? 'unfavorite' : 'favorite')} on={b.favorite} onClick={() => edit(b, { favorite: !b.favorite })} />
-          <IconButton name="pencil" tab={tab} label={t('edit')} onClick={() => { editing.value = b }} />
+          <IconButton name="pencil" tab={tab} label={t('edit')} onClick={() => openEditor(b)} />
           <IconButton name="trash" tab={tab} label={t('remove')} onClick={() => trash([b.id])} />
         </>}
       </span>

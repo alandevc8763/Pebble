@@ -1,12 +1,12 @@
-import { useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { choice, choose, locale, names, t } from './i18n'
-import { branch, isWeb, urlKey, type Bookmark } from './model'
+import { branch, isWeb, urlKey } from './model'
 import {
-  addTags, autoCovers, chooseCover, clearSelection, fillCover, pageKey, picture, removeCover, setAutoCovers, edit, exportFile, folderRows, folders, importFile, lastExport, readFile, removeFolder, removeTag, renameTag, saveFolder,
-  selection, type Preview
+  addTags, autoCovers, chooseCover, clearSelection, fillCover, pageKey, picture, current, folderName, folderPath, fresh, removeCover, setAutoCovers, edit, exportFile, folderRows, folders, importFile, lastExport, readFile, removeFolder, removeTag, renameTag, saveFolder,
+  selection, suggest, trash, visit, type Preview
 } from './store'
-import { cleanTag } from './tree'
-import { CoverImage, Danger, Icon, Sheet, TagInput, withTyped } from './ui'
+import { cleanTag, host } from './tree'
+import { CoverImage, Danger, Icon, IconButton, Sheet, SiteIcon, TagInput, withTyped } from './ui'
 import { place, scrollToRow, useWindow } from './virtual'
 
 type Close = { onClose: () => void }
@@ -118,38 +118,98 @@ export function AddTagsSheet({ onClose }: Close) {
   )
 }
 
-export function BookmarkSheet({ b, onClose }: Close & { b: Bookmark }) {
-  const [draft, setDraft] = useState({ title: b.title, url: b.url, collectionId: b.collectionId ?? '', note: b.note })
-  const [tags, setTags] = useState(b.tags.map(cleanTag).filter(Boolean)), [bad, setBad] = useState(false), cover = picture(b.url)
-  const field = (key: keyof typeof draft) => ({ value: draft[key], onInput: (e: { currentTarget: { value: string } }) => setDraft({ ...draft, [key]: e.currentTarget.value }) })
+/**
+  Opens right after saving, and for editing later. The bookmark is already stored, so every change is kept
+  as it is made and there is nothing to confirm: closing in any way is safe.
+*/
+export function BookmarkSheet({ onClose }: Close) {
+  const b = current.value, first = useRef(b).current!
+  const [title, setTitle] = useState(first.title), [note, setNote] = useState(first.note), [url, setUrl] = useState(first.url)
+  const [bad, setBad] = useState(false), [picking, setPicking] = useState(false)
+  const form = useRef<HTMLFormElement>(null), menu = useRef<HTMLDivElement>(null), justSaved = useRef(fresh.value).current
+  const likely = useMemo(() => suggest(first), []), tags = b?.tags.map(cleanTag).filter(Boolean) ?? []
+
+  //typing is stored after a short pause, and at once when the panel goes away
+  const typed = useRef({ title, note })
+  typed.current = { title, note }
+  const keep = () => {
+    const now = current.value
+    if (!now) return
+    const next = { title: typed.current.title.replace(/\s+/g, ' ').trim() || now.url, note: typed.current.note.trim() }
+    if (next.title !== now.title || next.note !== now.note) void edit(now, next)
+  }
+  useEffect(() => { const id = setTimeout(keep, 500); return () => clearTimeout(id) }, [title, note])
+  useEffect(() => { addEventListener('pagehide', keep); return () => removeEventListener('pagehide', keep) }, [])
+  useEffect(() => { if (!b) onClose() }, [!b])
+
+  const setTags = (next: string[]) => { if (b && next.join('\n') !== b.tags.join('\n')) void edit(b, { tags: next }) }
+  const setFolder = (id: string | null) => { if (b && id !== b.collectionId) void edit(b, { collectionId: id }) }
+  const keepUrl = () => {
+    const next = url.trim(), ok = isWeb(next)
+    setBad(!ok)
+    if (ok && b && next !== b.url) void edit(b, { url: next })
+    return ok
+  }
+  const finish = () => {
+    if (!keepUrl()) return
+    keep()
+    if (form.current) setTags(withTyped(tags, form.current))
+    onClose()
+  }
+  const act = (run: () => void) => () => { menu.current?.hidePopover(); run() }
+  if (!b) return null
+  const cover = picture(b.url), site = host(b.url)
   return (
-    <Sheet label={t('editBookmark')} onClose={onClose}>
-      <form class="fields" noValidate onSubmit={e => {
-        e.preventDefault()
-        const url = draft.url.trim()
-        if (!isWeb(url)) return setBad(true)
-        void edit(b, { url, title: draft.title.trim() || url, note: draft.note.trim(), collectionId: draft.collectionId || null, tags: withTyped(tags, e.currentTarget) })
-        onClose()
-      }}>
-        <div class="picture">
-          <CoverImage url={b.url} />
-          <div>
-            <label class="plain file">{t('choosePicture')}<input type="file" accept="image/*" onChange={e => {
+    <Sheet label={t(justSaved ? 'savedNow' : 'editBookmark')} saved={justSaved} onClose={finish} actions={<>
+      <IconButton name="star" label={t(b.favorite ? 'unfavorite' : 'favorite')} on={b.favorite} onClick={() => edit(b, { favorite: !b.favorite })} />
+      {pageKey.value !== urlKey(b.url) && <IconButton name="external" label={t('openPage')} onClick={() => visit(b)} />}
+    </>}>
+      <form class="editor" noValidate ref={form} onSubmit={e => { e.preventDefault(); finish() }}>
+        <div class="scroll">
+          <div class="hero">
+            <button type="button" class="thumb" popovertarget="cover-menu" aria-label={t('changeCover')} title={t('changeCover')}><CoverImage url={b.url} /><span><Icon name="pencil" /></span></button>
+            <div>
+              <textarea class="name" data-first rows={2} aria-label={t('title')} placeholder={t('title')} value={title} onInput={e => setTitle(e.currentTarget.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finish() } }} />
+              <small class="site"><SiteIcon url={b.url} /><span>{site}</span></small>
+            </div>
+          </div>
+          <div id="cover-menu" class="menu" popover="auto" ref={menu}>
+            <label class="file">{t('choosePicture')}<input type="file" accept="image/*" onChange={e => {
               const input = e.currentTarget, file = input.files?.[0]
+              menu.current?.hidePopover()
               if (file) void chooseCover(b, file)
               input.value = ''
             }} /></label>
-            {autoCovers.value && pageKey.value === urlKey(b.url) && <button type="button" class="link" onClick={() => fillCover(true)}>{t('photograph')}</button>}
-            {cover && <button type="button" class="link" onClick={() => removeCover(b)}>{t('removePicture')}</button>}
+            {autoCovers.value && pageKey.value === urlKey(b.url) && <button type="button" onClick={act(() => void fillCover(true))}>{t('photograph')}</button>}
+            {cover && <button type="button" onClick={act(() => void removeCover(b))}>{t('removePicture')}</button>}
           </div>
+          <div class="grid">
+            <span id="l-folder">{t('folder')}</span>
+            <div>
+              <button type="button" class="pick" aria-haspopup="dialog" aria-labelledby="l-folder v-folder" onClick={() => setPicking(true)}>
+                <Icon name={b.collectionId ? 'folder' : 'inbox'} /><span class="title" id="v-folder">{folderPath(b.collectionId)}</span><Icon name="chevron" />
+              </button>
+              {!b.collectionId && likely.folders.length > 0 && <div class="ideas">{likely.folders.map(id =>
+                <button type="button" class="chip" key={id} title={folderPath(id)} onClick={() => setFolder(id)}><Icon name="folder" />{folderName(id)}</button>)}</div>}
+            </div>
+            <span>{t('tagsField')}</span>
+            <TagInput value={tags} onChange={setTags} likely={likely.tags} />
+            <label for="f-note">{t('note')}</label>
+            <textarea id="f-note" rows={3} placeholder={t('addNote')} value={note} onInput={e => setNote(e.currentTarget.value)} />
+            <label for="f-url">{t('address')}</label>
+            <div><input id="f-url" type="url" aria-invalid={bad} value={url} onInput={e => { setUrl(e.currentTarget.value); setBad(false) }} onBlur={keepUrl} />
+              {bad && <em role="alert">{t('badAddress')}</em>}</div>
+          </div>
+          <p class="when">{t('savedOn', new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(b.createdAt))}</p>
         </div>
-        <label>{t('title')}<input data-first {...field('title')} /></label>
-        <label>{t('folder')}<select {...field('collectionId')}><option value="">{t('unsorted')}</option><Options /></select></label>
-        <div class="field"><span>{t('tagsField')}</span><TagInput value={tags} onChange={setTags} /></div>
-        <label>{t('note')}<textarea rows={4} {...field('note')} /></label>
-        <label>{t('address')}<input type="url" aria-invalid={bad} {...field('url')} />{bad && <em role="alert">{t('badAddress')}</em>}</label>
-        <button class="primary">{t('save')}</button>
+        <div class="foot">
+          <button type="button" class="plain delete" onClick={() => { void trash([b.id]); onClose() }}><Icon name="trash" />{t('delete')}</button>
+          <small>{t('autosaved')}</small>
+          <button class="primary">{t('done')}</button>
+        </div>
       </form>
+      {picking && <FolderPicker label={t('moveTo')} value={b.collectionId} onPick={setFolder} onClose={() => setPicking(false)} />}
     </Sheet>
   )
 }

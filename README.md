@@ -9,7 +9,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, by tag, and by date as cover cards" width="1000" />
+  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, the panel that opens after saving a page, and cover cards by date" width="1000" />
 </p>
 
 ## Features
@@ -20,6 +20,8 @@
 - **Four ways to group**: folders, tags, sites or dates, each with its own levels
 - **Lists or cover cards**: covers are pictures taken on your own device, never downloaded
 - **Quick to tidy**: drag bookmarks and folders, select several to move or tag, and undo
+- **Save first, adjust after**: one click saves the page and opens it, ready to rename, file, tag or delete. Changes keep themselves
+- **Good guesses**: suggests the folders and tags you already use for that site
 - **Knows the page you're on**: the bottom bar shows whether it's saved and where
 - **Search as you type**: titles, addresses, notes, folders, and tags such as `#design`
 - **Other devices through a file**: export, import, and Pebble merges the two libraries
@@ -80,6 +82,10 @@ Other bookmark managers download cover images. Pebble doesn't use the network, s
 - Bookmarks without a cover get a plain card in a color of their own
 
 A cover shows what you saw, which can include private content on pages you're signed in to. Covers stay on the device unless you include them when you export.
+
+### Saving a page
+
+Press **Save** and the page is stored at once, then opens in a panel where you can change anything. There is nothing to confirm: every change is stored as you make it, so closing the panel is always safe. `Enter` in the title finishes. **Delete** moves the bookmark to Trash and can be undone. On a page that is already saved, the button becomes **Edit** and opens the same panel.
 
 ### Mouse and keyboard
 

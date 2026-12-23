@@ -122,5 +122,13 @@
   "photograph": "Use the page as it looks now",
   "removePicture": "Remove cover",
   "badPicture": "Pebble can't read this picture",
-  "noPhoto": "Couldn't take a picture of this page"
+  "noPhoto": "Couldn't take a picture of this page",
+  "savedNow": "Saved",
+  "openPage": "Open page",
+  "changeCover": "Change cover",
+  "addNote": "Add a note",
+  "savedOn": "Saved $1",
+  "autosaved": "Changes are saved",
+  "done": "Done",
+  "delete": "Delete"
 }

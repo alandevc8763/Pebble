@@ -4,7 +4,7 @@ import { t } from './i18n'
 import { Outline, type Edit } from './outline'
 import { AddTagsSheet, BookmarkSheet, FolderPicker, FolderSheet, SettingsSheet, TagSheet } from './sheets'
 import {
-  autoCovers, clearSelection, editing, foldAll, folderName, load, move, notify, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
+  autoCovers, clearSelection, editing, foldAll, folderName, load, move, notify, openEditor, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
   targetFolder, toast, total, trash, tree, view, type View
 } from './store'
 import { Icon, IconButton } from './ui'
@@ -51,7 +51,7 @@ function PageBar({ onTarget }: { onTarget: () => void }) {
         ? <button class="where" onClick={() => reveal(mark)}><Icon name="check" /><span>{t('savedIn', folderName(mark.collectionId))}</span></button>
         : <button class="where" disabled={!ready} aria-haspopup="dialog" onClick={onTarget}><Icon name="folder" /><span>{t('saveTo', folderName(targetFolder.value))}</span></button>)}
     </div>
-    {mark ? <button class="plain" onClick={() => { editing.value = mark }}><Icon name="pencil" />{t('edit')}</button>
+    {mark ? <button class="plain" onClick={() => openEditor(mark)}><Icon name="pencil" />{t('edit')}</button>
       : <button class="primary" disabled={!ready || !at} onClick={() => savePage().catch(() => notify(t('cantSave')))}><Icon name="plus" />{t('savePage')}</button>}
   </>
 }
@@ -113,7 +113,7 @@ function App() {
       {open?.sheet === 'target' && <FolderPicker label={t('folder')} value={targetFolder.value} onPick={setTarget} onClose={close} />}
       {open?.sheet === 'move' && <FolderPicker label={t('moveTo')} onPick={to => { void move([...selection.value], to); clearSelection() }} onClose={close} />}
       {open?.sheet === 'addTags' && <AddTagsSheet onClose={close} />}
-      {editing.value && <BookmarkSheet key={editing.value.id} b={editing.value} onClose={() => { editing.value = undefined }} />}
+      {editing.value && <BookmarkSheet key={editing.value.id} onClose={() => { editing.value = undefined }} />}
       <div class="toast" role="status" data-show={!!toast.value}>
         {toast.value && <><span>{toast.value.text}</span>{toast.value.action && <button onClick={toast.value.action.run}>{toast.value.action.label}</button>}</>}
       </div>

@@ -10,6 +10,7 @@ const paths = {
   search: 'M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3',
   close: 'M4 4l8 8M12 4l-8 8',
   plus: 'M8 3v10M3 8h10',
+  external: 'M9 3h4v4M13 3L7.500 8.500M11 9.500V13H3V5h3.500',
   check: 'M3.500 8.500l3 3 6-7',
   pencil: 'M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z',
   settings: 'M2 5h6M12 5h2M10 3v4M2 11h2M8 11h6M6 9v4',
@@ -38,7 +39,7 @@ export function Danger({ label, onClick, tab }: { label: string; onClick: () => 
   return <button type="button" tabIndex={tab} class={armed ? 'danger armed' : 'danger'} onClick={() => armed ? onClick() : setArmed(true)}>{armed ? t('sure') : label}</button>
 }
 
-export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: Children }) {
+export function Sheet({ label, onClose, saved, actions, children }: { label: string; onClose: () => void; saved?: boolean; actions?: Children; children: Children }) {
   const box = useRef<HTMLDivElement>(null)
   //before the next paint, so that typing right away isn't lost
   useLayoutEffect(() => {
@@ -49,7 +50,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
   return (
     <div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box}
       onKeyDown={e => { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); onClose() } }}>
-      <div class="bar"><h1>{label}</h1><IconButton name="close" label={t('close')} onClick={onClose} /></div>
+      <div class="bar"><h1>{saved && <span class="done"><Icon name="check" /></span>}{label}</h1>{actions}<IconButton name="close" label={t('close')} onClick={onClose} /></div>
       {children}
     </div>
   )
@@ -107,14 +108,16 @@ const split = (raw: string) => raw.split(/[,，、]/).map(cleanTag).filter(Boole
 */
 export const withTyped = (tags: string[], form: HTMLFormElement): string[] => [...new Set([...tags, ...split(String(new FormData(form).get('tag') ?? ''))])]
 
-export function TagInput({ value, onChange, first }: { value: string[]; onChange: (tags: string[]) => void; first?: boolean }) {
+export function TagInput({ value, onChange, first, likely }: { value: string[]; onChange: (tags: string[]) => void; first?: boolean; likely?: string[] }) {
   const [text, setText] = useState(''), typed = cleanTag(text).toLowerCase()
   const add = (raw: string) => {
     const tags = split(raw)
     if (tags.length) onChange([...new Set([...value, ...tags])])
     setText('')
   }
-  const ideas = allTags.value.filter(x => !value.includes(x) && x.toLowerCase().includes(typed)).slice(0, 8)
+  //with nothing typed only good guesses are offered; typing looks through all of them
+  const from = !likely ? allTags.value : typed ? [...new Set([...likely, ...allTags.value])] : likely
+  const ideas = from.filter(x => !value.includes(x) && x.toLowerCase().includes(typed)).slice(0, likely && !typed ? 3 : 8)
   return (
     <div class="tagfield">
       <div class="chips">

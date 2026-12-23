@@ -29,6 +29,8 @@ async function browser(extension, profile) {
   const requests = []
   ctx.on('request', r => { if (/^(https?|wss?):/.test(r.url())) requests.push(r.url()) })
   ctx.setDefaultTimeout(5000)
+  //the panel follows the system language, which differs between machines
+  await ctx.addInitScript(() => { if (localStorage.getItem('language') === null) localStorage.setItem('language', 'en') })
   await ctx.addInitScript(() => {
     window.longTasks = []
     new PerformanceObserver(l => longTasks.push(...l.getEntries().map(e => Math.round(e.duration)))).observe({ type: 'longtask', buffered: true })
@@ -75,12 +77,12 @@ const shot = (page, name) => shots && page.screenshot({ path: join(shots, name +
 const click = (at, name) => at.getByRole('button', { name, exact: true }).click()
 const file = (name, content) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(typeof content === 'string' ? content : JSON.stringify(content)) })
 async function bring(page, f, confirm = true) {
-  await click(page.locator('header'), 'Import and export')
+  await click(page.locator('header'), 'Settings')
   await page.locator('input[type=file]').setInputFiles(f)
   if (confirm) { await click(page.locator('.preview'), 'Import'); await page.getByText('Imported:').waitFor() }
 }
 async function take(page) {
-  await click(page.locator('header'), 'Import and export')
+  await click(page.locator('header'), 'Settings')
   const [d] = await Promise.all([page.waitForEvent('download'), click(page.locator('.sheet'), 'Export file')])
   await click(page.locator('.sheet'), 'Close')
   const chunks = []
@@ -256,6 +258,26 @@ test('opens from the toolbar icon, with readable text in the dark', async ({ ope
   await row(page, '#0 ').hover()
   await shot(page, 'dark')
   assert.equal(await page.locator('.title').first().evaluate(e => getComputedStyle(e).fontSize), '13px')
+})
+
+test('language: follows the system, English for anything else, can be changed', async ({ open }) => {
+  const page = await open()
+  const under = async system => {
+    await page.addInitScript(l => { chrome.i18n.getUILanguage = () => l; localStorage.setItem('language', '') }, system)
+    await page.reload()
+    return page.locator('footer button').innerText()
+  }
+  for (const [system, label] of [['fr', 'Save page'], ['zh-CN', 'Save page'], ['zh-HK', '儲存此頁'], ['en-GB', 'Save page'], ['zh-TW', '儲存此頁']])
+    assert.equal((await under(system)).trim(), label, system)
+  await click(page.locator('header'), '設定')
+  await page.getByLabel('語言').selectOption('en')
+  await page.getByRole('heading', { name: 'Settings' }).waitFor()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+  await shot(page, 'language')
+  const second = await open()
+  await second.getByRole('button', { name: 'Save page' }).waitFor()
+  await page.getByLabel('Language').selectOption('zh-TW')
+  await second.getByRole('button', { name: '儲存此頁' }).waitFor()
 })
 
 execFileSync('node', ['build.mjs', '--test'])

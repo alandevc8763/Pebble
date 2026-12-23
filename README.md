@@ -1,50 +1,107 @@
-# Pebble
+<div align="center">
+  <img src="static/icons/128.png" alt="" width="88" />
+  <h1>Pebble</h1>
+  <p><b>A bookmark side panel for Chrome that lives entirely on your device. No account, no server, no network.</b></p>
+  <p>English · <a href="README_TW.md">繁體中文</a></p>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f6b62?style=flat-square" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/Chrome-120%2B-2f6b62?style=flat-square" alt="Chrome 120 or newer">
+  <img src="https://img.shields.io/badge/network-none-2f6b62?style=flat-square" alt="Network: none">
+</div>
 
-完全離線的 Chrome 書籤側邊欄。沒有帳號、沒有伺服器，書籤只存在這個瀏覽器裡。要讓其他裝置也有，就匯出一個檔案再匯入。
+<p align="center">
+  <img src="docs/img/pebble-en.png" alt="Pebble showing bookmarks, nested collections, and import and export" width="1000" />
+</p>
 
-## 安裝
+## Features
 
-1. `npm install`，再執行 `npm run build`
-2. 開啟 `chrome://extensions`，打開「開發人員模式」
-3. 選「載入未封裝項目」，指定 `dist` 資料夾
-4. 點工具列上的 Pebble 圖示。快捷鍵預設為 Ctrl+.（Mac 為 ⌘+.）
+- **Offline by design**: bookmarks are stored in this browser and the extension is not allowed to connect to anything
+- **Fast with large libraries**: with 10,000 test bookmarks it opened in about 0.13 seconds on an Apple silicon Mac
+- **Organized your way**: nested collections, tags, notes, favorites, and a Trash you can restore from
+- **Search as you type**: titles, addresses, notes, and tags such as `#design`
+- **Other devices through a file**: export, import, and Pebble merges the two libraries
+- **Moves in from elsewhere**: imports HTML and CSV from Raindrop.io, and HTML from browsers
+- **Two languages**: English and Traditional Chinese, with light and dark appearance
 
-更新時重新 build，再到 `chrome://extensions` 按重新載入。**不要先移除再安裝，移除會刪掉所有書籤。**
+## Quick Start
 
-## 從 Raindrop.io 搬過來
+You need Chrome 120 or newer and Node.js 18 or newer.
 
-1. 到 Raindrop.io 的 Settings → Backups 建立備份，下載 HTML 檔（HTML 能保留巢狀收藏夾，也可以用 CSV）
-2. 在 Pebble 右上角開啟「匯入與匯出」，選擇檔案
-3. 確認預覽的數量，按「匯入」
+```bash
+git clone https://github.com/alandevc8763/Pebble.git
+cd Pebble
+npm install
+npm run build
+```
 
-會帶入標題、網址、收藏夾、標籤、備註、最愛和建立時間。封面、螢光標註和上傳的檔案不會帶入。同一網址只保留一筆。
+1. Open `chrome://extensions` and turn on **Developer mode**
+2. Choose **Load unpacked** and select the `dist` folder
+3. Click the Pebble icon in the toolbar, or press `Ctrl+.` (`⌘+.` on a Mac)
 
-Raindrop.io 沒有公開說明匯出檔的欄位，解析方式是依常見格式寫的，匯入後請先抽查幾筆。
+**Update**
 
-## 多台裝置
+```bash
+git pull && npm install && npm run build
+```
 
-「匯出檔案」會產生 `pebble-日期.json`，包含全部書籤、收藏夾和標籤。檔案沒有加密。
+Then press the reload button for Pebble in `chrome://extensions`. Don't remove and add it again: removing Pebble deletes your bookmarks.
 
-匯入是合併，不是覆蓋：
+## Safety
 
-- 同一筆在兩邊都改過時，採用較晚的修改（整筆為單位，依各裝置的時鐘）
-- 兩台各自存了同一網址或同名收藏夾，會合成一筆
-- 移到垃圾桶和永久刪除也會帶過去，舊檔不會讓已刪除的書籤復活
-- 重複匯入同一個檔案不會有影響
+- **Removing Pebble, or clearing its data, deletes your bookmarks.** Export regularly. Settings shows when you last did
+- Exported files are plain, unencrypted JSON
+- Imports show what will change before anything is written, and are stored completely or not at all
+- Moving to Trash can be undone. Deleting from Trash can't
 
-要讓兩台一致，需要雙向各做一次：A 匯出給 B，B 再匯出給 A。
+See [SECURITY.md](SECURITY.md) for permissions and how to report a problem.
 
-## 資料安全
+## Features in Detail
 
-- 移除擴充或清除它的資料，書籤就會消失，請定期匯出。
-- manifest 沒有任何網站權限，CSP 也設為 `connect-src 'none'`，擴充本身無法連網。網站圖示由 Chrome 從本機提供。
-- 「讀取瀏覽記錄」權限用於取得目前分頁的標題和網址，以及網站圖示。
+### Several devices
 
-## 開發
+**Export file** in Settings creates `pebble-<date>.json` with every bookmark, collection and tag. Importing it on another device merges, it does not replace:
 
-- `src/model.ts`：資料格式、合併、搜尋，全部是純函式
-- `src/files.ts`：匯出檔，以及 Pebble、HTML、CSV 解析
-- `src/db.ts`：IndexedDB，一次變更是一個交易
-- `src/store.ts`、`src/panel.tsx`：狀態與介面
+- If both devices changed the same bookmark, the later change wins. This compares whole bookmarks and relies on each device's clock
+- The same address or collection created on both devices becomes one
+- Deletions travel too, and an older file can't bring back something deleted for good
+- Importing the same file again changes nothing
 
-`npm test` 約 20 秒，會用獨立的瀏覽器設定檔模擬兩台裝置，並確認過程中沒有任何網路請求。需要 Playwright 的 Chromium。
+To make two devices match, go both ways: export from A into B, then from B into A.
+
+### Moving from Raindrop.io
+
+1. In Raindrop.io, open Settings → Backups, create a backup and download the HTML file
+2. In Pebble, open Settings and choose the file
+3. Check the numbers, then press **Import**
+
+Titles, addresses, collections, tags, notes, favorites and dates are read. Covers, highlights and uploaded files are not. Each address is kept once. Raindrop.io doesn't document its export fields, so check a few bookmarks before you delete anything there.
+
+### Language
+
+Pebble follows the system language: Traditional Chinese on systems set to it, English on everything else. Change it any time in Settings → Language.
+
+## Architecture
+
+```text
+src/
+  model.ts        Data types, merging, search, collection tree. Pure functions
+  files.ts        Export format, and the Pebble, HTML and CSV readers
+  db.ts           IndexedDB. One change is one transaction
+  store.ts        State, and every action the interface can take
+  i18n.ts         Language choice and messages
+  panel.tsx       Interface
+  virtual.tsx     List that only draws the visible rows
+  background.ts   Opens the panel from the toolbar icon
+  locales/        en.json, zh-TW.json
+static/           Manifest, HTML, CSS, icons
+test/             Merge tests, and browser tests that act as two devices
+```
+
+Data flows one way: `panel` calls an action in `store`, which updates the screen, writes through `db`, and tells other open panels. If the write fails, the panel goes back to what is stored. The only runtime dependencies are Preact and its signals library.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Pebble is an independent project and is not affiliated with Raindrop.io. The README layout is inspired by [Mole](https://github.com/tw93/Mole).

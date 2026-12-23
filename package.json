@@ -1,6 +1,6 @@
 {
   "name": "pebble",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "A bookmark side panel that lives entirely on this device",
@@ -19,5 +19,6 @@
     "esbuild": "^0.25.0",
     "playwright-core": "^1.58.0",
     "typescript": "^5.7.0"
-  }
+  },
+  "license": "MIT"
 }

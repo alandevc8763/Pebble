@@ -1,9 +1,8 @@
 import { batch, computed, signal } from '@preact/signals'
 import * as db from './db'
+import { t } from './i18n'
 import { FileError, parse, serialize, type Parsed } from './files'
 import { branch, bury, flatten, isWeb, live, matcher, merge, urlKey, type Bookmark, type Collection, type Data, type Merge } from './model'
-
-export const t = (key: string, ...args: string[]) => chrome.i18n.getMessage(key, args)
 
 export type Place = 'all' | 'unsorted' | 'favorites' | 'trash' | (string & {})
 export const SYSTEM = ['all', 'unsorted', 'favorites', 'trash'] as const
@@ -52,7 +51,7 @@ export const shown = computed(() => {
 })
 
 export const titleOf = (id: Place | null): string =>
-  id === null ? t('unsorted') : (SYSTEM as readonly string[]).includes(id) ? t(id) : titles.value.get(id) ?? ''
+  id === null ? t('unsorted') : (SYSTEM as readonly string[]).includes(id) ? t(id as typeof SYSTEM[number]) : titles.value.get(id) ?? ''
 
 let toastTimer: ReturnType<typeof setTimeout>
 export function notify(text: string, action?: Toast['action']) {
@@ -177,7 +176,7 @@ export async function readFile(file: File): Promise<Preview | string> {
     const parsed = parse(await file.text())
     return { name: file.name, parsed, result: merge(everything(), parsed.data, parsed.foreign) }
   } catch (e) {
-    return t(e instanceof FileError ? `file_${e.reason}` : 'file_unknown')
+    return t(e instanceof FileError ? `file_${e.reason}` as const : 'file_unknown')
   }
 }
 export async function importFile({ parsed }: Preview) {

@@ -1,9 +1,10 @@
 import { render, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { choice, choose as chooseLanguage, locale, names, t } from './i18n'
 import { branch, isWeb, type Bookmark } from './model'
 import {
   SYSTEM, collections, counts, edit, editing, exportFile, go, importFile, lastExport, load, notify, place, purge, query,
-  readFile, removeCollection, restore, rows, saveCollection, savePage, shown, start, status, t, titleOf, toast, trash, trashed,
+  readFile, removeCollection, restore, rows, saveCollection, savePage, shown, start, status, titleOf, toast, trash, trashed,
   type Preview
 } from './store'
 import { Virtual } from './virtual'
@@ -14,7 +15,7 @@ const paths = {
   close: 'M4 4l8 8M12 4l-8 8',
   plus: 'M8 3v10M3 8h10',
   pencil: 'M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z',
-  files: 'M5 11V3M2.500 5.500L5 3l2.500 2.500M11 5v8M8.500 10.500L11 13l2.500-2.500',
+  settings: 'M2 5h6M12 5h2M10 3v4M2 11h2M8 11h6M6 9v4',
   star: 'M8 2l1.8 3.8 4.2.5-3.1 2.9.8 4.1L8 11.300l-3.700 2 .8-4.100L2 6.300l4.200-.5z',
   trash: 'M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500',
   restore: 'M3 7h6.500a3 3 0 010 6H6M5.500 4.500L3 7l2.500 2.500'
@@ -121,7 +122,7 @@ function Places({ onClose, onEdit }: { onClose: () => void; onEdit: (id?: string
           const n = counts.value.get(r.id) || 0
           return <div class="place">
             <button class="choice" aria-current={r.id === place.value} style={{ paddingInlineStart: `${16 + Math.min(r.depth, 6) * 16}px` }} onClick={() => choose(r.id)}>
-              <span>{r.title}</span>{n > 0 && <small>{n.toLocaleString()}</small>}
+              <span>{r.title}</span>{n > 0 && <small>{n.toLocaleString(locale.value)}</small>}
             </button>
             {!(SYSTEM as readonly string[]).includes(r.id) && <IconButton name="pencil" label={`${t('edit')}: ${r.title}`} onClick={() => onEdit(r.id)} />}
           </div>
@@ -184,19 +185,19 @@ function BookmarkSheet({ b, onClose }: { b: Bookmark; onClose: () => void }) {
   )
 }
 
-function FilesSheet({ onClose }: { onClose: () => void }) {
+function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [preview, setPreview] = useState<Preview | string>()
   const p = typeof preview === 'object' ? preview : undefined, r = p?.result
   const lines = r ? [['added', r.added], ['updated', r.updated], ['deleted', r.removed], ['newCollections', r.collections], ['same', r.same], ['skipped', p!.parsed.skipped]] as const : []
   const nothing = r && !r.changes.bookmarks.length && !r.changes.collections.length
   return (
-    <Sheet label={t('files')} onClose={onClose}>
+    <Sheet label={t('settings')} onClose={onClose}>
       <div class="fields">
         <section>
           <h2>{t('export')}</h2>
           <p>{t('exportNote')}</p>
           <button class="primary" data-first onClick={exportFile}>{t('export')}</button>
-          <p class={lastExport.value ? '' : 'warn'}>{lastExport.value ? t('lastExport', new Date(lastExport.value).toLocaleString()) : t('neverExported')}</p>
+          <p class={lastExport.value ? '' : 'warn'}>{lastExport.value ? t('lastExport', new Date(lastExport.value).toLocaleString(locale.value)) : t('neverExported')}</p>
         </section>
         <section>
           <h2>{t('importTitle')}</h2>
@@ -211,19 +212,26 @@ function FilesSheet({ onClose }: { onClose: () => void }) {
           {typeof preview === 'string' && <p class="warn" role="alert">{preview}</p>}
           {p && <div class="preview" role="status">
             <strong>{p.name}</strong>
-            <dl>{lines.filter(([, n]) => n > 0).map(([k, n]) => <div key={k}><dt>{t(k)}</dt><dd>{n.toLocaleString()}</dd></div>)}</dl>
+            <dl>{lines.filter(([, n]) => n > 0).map(([k, n]) => <div key={k}><dt>{t(k)}</dt><dd>{n.toLocaleString(locale.value)}</dd></div>)}</dl>
             {nothing ? <p>{t('nothingNew')}</p> : <div class="pair">
               <button class="primary" onClick={() => { void importFile(p); onClose() }}>{t('importNow')}</button>
               <button class="plain" onClick={() => setPreview(undefined)}>{t('cancel')}</button>
             </div>}
           </div>}
         </section>
+        <section>
+          <h2 id="language">{t('language')}</h2>
+          <select aria-labelledby="language" value={choice.value} onChange={e => chooseLanguage(e.currentTarget.value)}>
+            <option value="">{t('followSystem')}</option>
+            {Object.entries(names).map(([id, name]) => <option key={id} value={id} lang={id}>{name}</option>)}
+          </select>
+        </section>
       </div>
     </Sheet>
   )
 }
 
-type Open = { sheet: 'places' | 'files' } | { sheet: 'collection'; id?: string }
+type Open = { sheet: 'places' | 'settings' } | { sheet: 'collection'; id?: string }
 
 function App() {
   const [open, setOpen] = useState<Open>()
@@ -245,8 +253,8 @@ function App() {
           <button class="picker" aria-haspopup="dialog" disabled={!ready} onClick={() => setOpen({ sheet: 'places' })}>
             <span>{titleOf(place.value) || t('collections')}</span><Icon name="chevron" />
           </button>
-          {n > 0 && <small>{n.toLocaleString()}</small>}
-          <button class="icon" disabled={!ready} title={t('files')} aria-label={t('files')} onClick={() => setOpen({ sheet: 'files' })}><Icon name="files" /></button>
+          {n > 0 && <small>{n.toLocaleString(locale.value)}</small>}
+          <button class="icon" disabled={!ready} title={t('settings')} aria-label={t('settings')} onClick={() => setOpen({ sheet: 'settings' })}><Icon name="settings" /></button>
         </div>
         <div class="search" role="search">
           <Icon name="search" />
@@ -255,13 +263,13 @@ function App() {
           {query.value && <IconButton name="close" label={t('clear')} onClick={() => { query.value = '' }} />}
         </div>
       </header>
-      <main class="list" inert={busy}><List onFiles={() => setOpen({ sheet: 'files' })} /></main>
+      <main class="list" inert={busy}><List onFiles={() => setOpen({ sheet: 'settings' })} /></main>
       <footer inert={busy}>
         <button class="primary" disabled={!ready} onClick={() => savePage().catch(() => notify(t('cantSave')))}><Icon name="plus" />{t('savePage')}</button>
       </footer>
       {open?.sheet === 'places' && <Places onClose={close} onEdit={id => setOpen({ sheet: 'collection', id })} />}
       {open?.sheet === 'collection' && <CollectionSheet id={open.id} onClose={close} />}
-      {open?.sheet === 'files' && <FilesSheet onClose={close} />}
+      {open?.sheet === 'settings' && <SettingsSheet onClose={close} />}
       {editing.value && <BookmarkSheet key={editing.value.id} b={editing.value} onClose={() => { editing.value = undefined }} />}
       <div class="toast" role="status" data-show={!!toast.value}>
         {toast.value && <><span>{toast.value.text}</span>{toast.value.action && <button onClick={toast.value.action.run}>{toast.value.action.label}</button>}</>}
@@ -270,7 +278,6 @@ function App() {
   )
 }
 
-document.documentElement.lang = chrome.i18n.getUILanguage()
 const root = document.getElementById('app')!
 root.replaceChildren()
 render(<App />, root)

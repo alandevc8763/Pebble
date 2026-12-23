@@ -118,3 +118,6 @@ button:disabled { opacity: .5; cursor: default }
 .preview dt { color: var(--soft) }
 .preview dd { margin: 0; font-variant-numeric: tabular-nums }
 .pair { display: flex; gap: 8px }
+.fields section > select { max-width: 220px }
+/* lines counts up with rows that have an edit button */
+.place .choice:only-child { padding-inline-end: 42px }

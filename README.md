@@ -9,15 +9,18 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/pebble-en.png" alt="Pebble showing bookmarks, nested collections, and import and export" width="1000" />
+  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, by tag and by date" width="1000" />
 </p>
 
 ## Features
 
 - **Offline by design**: bookmarks are stored in this browser and the extension is not allowed to connect to anything
 - **Fast with large libraries**: with 10,000 test bookmarks it opened in about 0.13 seconds on an Apple silicon Mac
-- **Organized your way**: nested collections, tags, notes, favorites, and a Trash you can restore from
-- **Search as you type**: titles, addresses, notes, and tags such as `#design`
+- **Everything in one tree**: nested folders open in place, and stay in view at the top as you scroll through them
+- **Four ways to group**: folders, tags, sites or dates, each with its own levels
+- **Quick to tidy**: drag bookmarks and folders, select several to move or tag, and undo
+- **Knows the page you're on**: the bottom bar shows whether it's saved and where
+- **Search as you type**: titles, addresses, notes, folders, and tags such as `#design`
 - **Other devices through a file**: export, import, and Pebble merges the two libraries
 - **Moves in from elsewhere**: imports HTML and CSV from Raindrop.io, and HTML from browsers
 - **Two languages**: English and Traditional Chinese, with light and dark appearance
@@ -56,12 +59,29 @@ See [SECURITY.md](SECURITY.md) for permissions and how to report a problem.
 
 ## Features in Detail
 
+### Grouping
+
+| Group by | Levels |
+| --- | --- |
+| Folders | As deep as you like. Drag a folder into another to nest it |
+| Tags | A slash makes a level: `design/type` appears under `design`. A bookmark with several tags appears under each |
+| Sites | One group per site, the largest first |
+| Dates | Today, yesterday, past 7 and 30 days, then year and month |
+
+**View options** has sorting, compact rows, whether bookmarks open in a new tab or the current one, and expand or collapse all. These choices are remembered on each device and are not part of the exported file.
+
+### Mouse and keyboard
+
+- Drag a bookmark onto a folder, a tag, Favorites or Trash. Links from a web page can be dropped on a folder or tag too
+- Point at a site icon to get a checkbox. `Shift`-click selects a range
+- `/` searches, `↓` moves into the list. There, `←` `→` close and open, `Enter` opens, `Space` selects, `E` edits and `Delete` moves to Trash
+
 ### Several devices
 
-**Export file** in Settings creates `pebble-<date>.json` with every bookmark, collection and tag. Importing it on another device merges, it does not replace:
+**Export file** in Settings creates `pebble-<date>.json` with every bookmark, folder and tag. Importing it on another device merges, it does not replace:
 
 - If both devices changed the same bookmark, the later change wins. This compares whole bookmarks and relies on each device's clock
-- The same address or collection created on both devices becomes one
+- The same address or folder created on both devices becomes one
 - Deletions travel too, and an older file can't bring back something deleted for good
 - Importing the same file again changes nothing
 
@@ -73,7 +93,7 @@ To make two devices match, go both ways: export from A into B, then from B into 
 2. In Pebble, open Settings and choose the file
 3. Check the numbers, then press **Import**
 
-Titles, addresses, collections, tags, notes, favorites and dates are read. Covers, highlights and uploaded files are not. Each address is kept once. Raindrop.io doesn't document its export fields, so check a few bookmarks before you delete anything there.
+Titles, addresses, folders, tags, notes, favorites and dates are read. Covers, highlights and uploaded files are not. Each address is kept once. Raindrop.io doesn't document its export fields, so check a few bookmarks before you delete anything there.
 
 ### Language
 
@@ -83,13 +103,17 @@ Pebble follows the system language: Traditional Chinese on systems set to it, En
 
 ```text
 src/
-  model.ts        Data types, merging, search, collection tree. Pure functions
+  model.ts        Data types, merging, search. Pure functions
+  tree.ts         Grouping by folder, tag, site or date, and sorting. Pure functions
   files.ts        Export format, and the Pebble, HTML and CSV readers
   db.ts           IndexedDB. One change is one transaction
   store.ts        State, and every action the interface can take
   i18n.ts         Language choice and messages
-  panel.tsx       Interface
-  virtual.tsx     List that only draws the visible rows
+  panel.tsx       Page layout: header, grouping, bottom bar
+  outline.tsx     The tree: rows, dragging, keyboard
+  sheets.tsx      Editing, folder picker, settings
+  ui.tsx          Small shared parts
+  virtual.tsx     Works out which rows are visible, so only those are drawn
   background.ts   Opens the panel from the toolbar icon
   locales/        en.json, zh-TW.json
 static/           Manifest, HTML, CSS, icons

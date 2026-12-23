@@ -9,7 +9,7 @@ Please don't describe a vulnerability in a public issue. Use **Report a vulnerab
 | Permission | Why |
 | --- | --- |
 | `sidePanel` | Shows the panel |
-| `tabs` | Reads the title and address of the current tab when you press Save page. Chrome describes this as reading your browsing history |
+| `tabs` | Reads the title and address of the current tab to show whether it is saved, and to save it. Chrome describes this as reading your browsing history |
 | `favicon` | Shows site icons that Chrome already has on this device |
 | `unlimitedStorage` | Keeps Chrome from clearing your bookmarks when space is low |
 

@@ -179,14 +179,16 @@ export function branch(rows: Row[], id: string): Set<string> {
 }
 
 const text = new WeakMap<Bookmark, string>()
-/** Every word must appear; `#word` looks at tags only. */
-export function matcher(query: string): (b: Bookmark) => boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+export const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
+/** Every word must appear in the bookmark or the folders it is in. `#word` matches the start of any tag level. */
+export function matcher(query: string, folder: (b: Bookmark) => string = () => ''): (b: Bookmark) => boolean {
+  const all = words(query)
   return b => {
     let hay = text.get(b)
     if (hay === undefined) text.set(b, hay = `${b.title}\n${b.url}\n${b.note}\n${b.tags.join('\n')}`.toLowerCase())
-    return words.every(w => w.length > 1 && w[0] === '#'
-      ? b.tags.some(tag => tag.toLowerCase().startsWith(w.slice(1))) || hay.includes(w)
-      : hay.includes(w))
+    const where = folder(b)
+    return all.every(w => w.length > 1 && w[0] === '#'
+      ? b.tags.some(tag => `/${tag.toLowerCase()}`.includes(`/${w.slice(1)}`)) || hay.includes(w)
+      : hay.includes(w) || where.includes(w))
   }
 }

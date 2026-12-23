@@ -4,6 +4,14 @@ import { buildSync } from 'esbuild'
 const load = file => import('data:text/javascript,' + encodeURIComponent(buildSync({ entryPoints: [file], bundle: true, format: 'esm', write: false }).outputFiles[0].text))
 const { merge, flatten, branch, matcher, bury } = await load('src/model.ts')
 const { parse, serialize } = await load('src/files.ts')
+const { arrange, groupKeys, sortMarks, cleanTag } = await load('src/tree.ts')
+const labels = { favorites: 'Favorites', unsorted: 'Unsorted', untagged: 'No tags', trash: 'Trash', today: 'Today', yesterday: 'Yesterday', week: 'Week', month: 'Month', locale: 'en' }
+const setup = (marks, folders, by, more) => ({ marks, folders, by, sort: 'newest', labels, now: +new Date(2026, 5, 15, 12), searching: false, flipped: new Set(), ...more })
+//everything open, one line per row: `title count` for groups, `title` for bookmarks, indented by depth
+function outline(a) {
+  const flipped = new Set(groupKeys(a).filter(g => !arrange({ ...a, flipped: new Set() }).some(r => r.key === g.key && r.open) && !['unsorted', 'untagged'].includes(g.type) && !(g.type === 'date' && !/^\d+$/.test(g.id))).map(g => g.key))
+  return arrange({ ...a, flipped }).map(r => '-'.repeat(r.depth) + (r.kind === 'group' ? `${r.title} ${r.count}` : r.kind === 'item' ? r.b.title : 'empty'))
+}
 
 const mark = (id, at, more = {}) => ({ id, url: `https://x.test/${id}`, title: id, note: '', tags: [], collectionId: null, favorite: false, createdAt: 1, updatedAt: at, trashedAt: null, ...more })
 const col = (id, title, parentId = null, updatedAt = 1) => ({ id, title, parentId, updatedAt })
@@ -70,9 +78,30 @@ const tests = {
     assert.equal(a.collectionId, d.collections[1].id)
     assert.deepEqual([b.collectionId, b.note, b.createdAt, a.createdAt], [null, 'ex', 1704164645000, 1704164645000])
   },
-  'search and nesting'() {
-    const m = mark('1', 1, { title: 'Hello World', tags: ['設計'] })
-    assert.ok(matcher('world hello')(m) && matcher('#設')(m) && !matcher('hello zzz')(m))
+  'folders: nested counts, favorites, empty folders, unsorted, trash'() {
+    const folders = [col('a', 'A'), col('b', 'B', 'a'), col('e', 'E')]
+    const marks = [mark('1', 1, { collectionId: 'a' }), mark('2', 1, { collectionId: 'b', favorite: true }), mark('3', 1), mark('4', 1, { collectionId: 'a', trashedAt: 5 })]
+    assert.deepEqual(outline(setup(marks, folders, 'folders')), ['Favorites 1', '-2', 'A 2', '-B 1', '--2', '-1', 'E 0', '-empty', 'Unsorted 1', '-3', 'Trash 1', '-4'])
+    //searching hides folders without a match
+    assert.deepEqual(arrange(setup([marks[1]], folders, 'folders', { searching: true })).map(r => r.key), ['favorites:', 'favorites:/2', 'folder:a', 'folder:b', 'folder:b/2'])
+  },
+  'tags: slashes make levels, a bookmark counts once per level'() {
+    const marks = [mark('1', 1, { tags: ['design/type', '#design/ color'] }), mark('2', 1, { tags: ['design'] }), mark('3', 1)]
+    assert.deepEqual(outline(setup(marks, [], 'tags')), ['design 2', '-color 1', '--1', '-type 1', '--1', '-2', 'No tags 1', '-3'])
+    assert.equal(cleanTag(' #a / / b/ '), 'a/b')
+  },
+  'sites and dates'() {
+    const on = (y, m, d) => ({ createdAt: +new Date(y, m, d, 9) })
+    const marks = [mark('1', 1, on(2026, 5, 15)), mark('2', 1, on(2026, 5, 14)), mark('3', 1, on(2026, 5, 9)), mark('4', 1, on(2026, 1, 1)), mark('5', 1, { ...on(2024, 10, 1), url: 'https://www.y.test' })]
+    assert.deepEqual(outline(setup(marks, [], 'dates')), ['Today 1', '-1', 'Yesterday 1', '-2', 'Week 1', '-3', '2026 1', '-February 1', '--4', '2024 1', '-November 1', '--5'])
+    assert.equal(outline(setup(marks, [], 'dates', { sort: 'oldest' }))[0], '2024 1')
+    assert.deepEqual(arrange(setup(marks, [], 'sites')).map(r => [r.title, r.count]), [['x.test', 4], ['y.test', 1]])
+    assert.deepEqual(sortMarks([mark('b10', 1), mark('B2', 1)], 'title').map(b => b.title), ['B2', 'b10'])
+  },
+  'search looks at tag levels and folder names'() {
+    const m = mark('1', 1, { title: 'Hello World', tags: ['設計/字體'] })
+    assert.ok(matcher('world hello')(m) && matcher('#設')(m) && matcher('#字體')(m) && !matcher('#計')(m) && !matcher('hello zzz')(m))
+    assert.ok(matcher('hello work', () => 'work')(m))
     assert.deepEqual([...branch(flatten([col('a', 'A'), col('b', 'B', 'a'), col('c', 'C')]), 'a')], ['a', 'b'])
   }
 }

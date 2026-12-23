@@ -1,0 +1,230 @@
+{
+  "description": {
+    "message": "A bookmark side panel that lives entirely on this device"
+  },
+  "all": {
+    "message": "All bookmarks"
+  },
+  "unsorted": {
+    "message": "Unsorted"
+  },
+  "favorites": {
+    "message": "Favorites"
+  },
+  "trash": {
+    "message": "Trash"
+  },
+  "collections": {
+    "message": "Collections"
+  },
+  "findCollection": {
+    "message": "Find a collection"
+  },
+  "newCollection": {
+    "message": "New collection"
+  },
+  "editCollection": {
+    "message": "Edit collection"
+  },
+  "name": {
+    "message": "Name"
+  },
+  "inside": {
+    "message": "Inside"
+  },
+  "topLevel": {
+    "message": "Top level"
+  },
+  "removeCollection": {
+    "message": "Delete collection"
+  },
+  "removeCollectionNote": {
+    "message": "Bookmarks inside become unsorted. Nested collections are deleted too."
+  },
+  "search": {
+    "message": "Search titles, notes, #tags"
+  },
+  "clear": {
+    "message": "Clear search"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "savePage": {
+    "message": "Save page"
+  },
+  "saved": {
+    "message": "Saved to $P1$",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "already": {
+    "message": "This page is already saved"
+  },
+  "cantSave": {
+    "message": "This page can't be saved"
+  },
+  "empty": {
+    "message": "No bookmarks here yet"
+  },
+  "start": {
+    "message": "Save the page you're on, or bring in your bookmarks from a file."
+  },
+  "noResults": {
+    "message": "Nothing matches your search"
+  },
+  "noCollections": {
+    "message": "No collection with that name"
+  },
+  "retry": {
+    "message": "Try again"
+  },
+  "slow": {
+    "message": "Still opening your bookmarks. Another Pebble window may be busy."
+  },
+  "failed": {
+    "message": "Your bookmarks couldn't be opened."
+  },
+  "notStoredYet": {
+    "message": "Not stored yet. Keep this panel open."
+  },
+  "notStored": {
+    "message": "That change couldn't be stored, so it was undone. The disk may be full."
+  },
+  "favorite": {
+    "message": "Add to favorites"
+  },
+  "unfavorite": {
+    "message": "Remove from favorites"
+  },
+  "edit": {
+    "message": "Edit"
+  },
+  "editBookmark": {
+    "message": "Edit bookmark"
+  },
+  "remove": {
+    "message": "Move to Trash"
+  },
+  "removed": {
+    "message": "Moved to Trash"
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "restore": {
+    "message": "Restore"
+  },
+  "purge": {
+    "message": "Delete forever"
+  },
+  "emptyTrash": {
+    "message": "Empty Trash"
+  },
+  "sure": {
+    "message": "Click again to delete"
+  },
+  "title": {
+    "message": "Title"
+  },
+  "address": {
+    "message": "Address"
+  },
+  "badAddress": {
+    "message": "Enter an address that starts with http:// or https://"
+  },
+  "collection": {
+    "message": "Collection"
+  },
+  "tags": {
+    "message": "Tags, separated by commas"
+  },
+  "note": {
+    "message": "Note"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "loading": {
+    "message": "Loading"
+  },
+  "files": {
+    "message": "Import and export"
+  },
+  "export": {
+    "message": "Export file"
+  },
+  "exportNote": {
+    "message": "One file with every bookmark, collection and tag. Import it on another device to bring that device up to date."
+  },
+  "lastExport": {
+    "message": "Last export: $P1$",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "neverExported": {
+    "message": "Never exported. Removing Pebble or clearing its data deletes your bookmarks."
+  },
+  "import": {
+    "message": "Choose a file"
+  },
+  "importTitle": {
+    "message": "Import"
+  },
+  "importNote": {
+    "message": "Works with Pebble files, and HTML or CSV from Raindrop.io or a browser."
+  },
+  "added": {
+    "message": "New"
+  },
+  "updated": {
+    "message": "Updated"
+  },
+  "deleted": {
+    "message": "Deleted"
+  },
+  "same": {
+    "message": "Already here or duplicate"
+  },
+  "newCollections": {
+    "message": "New collections"
+  },
+  "skipped": {
+    "message": "Not a web address, skipped"
+  },
+  "importNow": {
+    "message": "Import"
+  },
+  "nothingNew": {
+    "message": "Everything in this file is already here."
+  },
+  "imported": {
+    "message": "Imported: $P1$ new, $P2$ changed",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "file_unknown": {
+    "message": "Pebble can't read this file. Choose a Pebble, HTML or CSV file."
+  },
+  "file_newer": {
+    "message": "This file comes from a newer Pebble. Update Pebble here first."
+  },
+  "file_empty": {
+    "message": "There are no bookmarks in this file."
+  }
+}

@@ -1,0 +1,230 @@
+{
+  "description": {
+    "message": "完全存在本機的書籤側邊欄"
+  },
+  "all": {
+    "message": "全部書籤"
+  },
+  "unsorted": {
+    "message": "未分類"
+  },
+  "favorites": {
+    "message": "最愛"
+  },
+  "trash": {
+    "message": "垃圾桶"
+  },
+  "collections": {
+    "message": "收藏夾"
+  },
+  "findCollection": {
+    "message": "尋找收藏夾"
+  },
+  "newCollection": {
+    "message": "新增收藏夾"
+  },
+  "editCollection": {
+    "message": "編輯收藏夾"
+  },
+  "name": {
+    "message": "名稱"
+  },
+  "inside": {
+    "message": "放在"
+  },
+  "topLevel": {
+    "message": "最上層"
+  },
+  "removeCollection": {
+    "message": "刪除收藏夾"
+  },
+  "removeCollectionNote": {
+    "message": "裡面的書籤會移到「未分類」，子收藏夾會一併刪除。"
+  },
+  "search": {
+    "message": "搜尋標題、備註、#標籤"
+  },
+  "clear": {
+    "message": "清除搜尋"
+  },
+  "close": {
+    "message": "關閉"
+  },
+  "savePage": {
+    "message": "儲存此頁"
+  },
+  "saved": {
+    "message": "已存到「$P1$」",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "already": {
+    "message": "這個頁面已經儲存過了"
+  },
+  "cantSave": {
+    "message": "無法儲存這個頁面"
+  },
+  "empty": {
+    "message": "這裡還沒有書籤"
+  },
+  "start": {
+    "message": "儲存目前的頁面，或從檔案匯入既有的書籤。"
+  },
+  "noResults": {
+    "message": "找不到符合的書籤"
+  },
+  "noCollections": {
+    "message": "沒有這個名稱的收藏夾"
+  },
+  "retry": {
+    "message": "重試"
+  },
+  "slow": {
+    "message": "還在開啟書籤，可能有其他 Pebble 視窗正在忙。"
+  },
+  "failed": {
+    "message": "無法開啟書籤資料。"
+  },
+  "notStoredYet": {
+    "message": "尚未寫入完成，請先不要關閉側邊欄。"
+  },
+  "notStored": {
+    "message": "無法寫入，已還原剛才的變更。磁碟空間可能不足。"
+  },
+  "favorite": {
+    "message": "加入最愛"
+  },
+  "unfavorite": {
+    "message": "移除最愛"
+  },
+  "edit": {
+    "message": "編輯"
+  },
+  "editBookmark": {
+    "message": "編輯書籤"
+  },
+  "remove": {
+    "message": "移到垃圾桶"
+  },
+  "removed": {
+    "message": "已移到垃圾桶"
+  },
+  "undo": {
+    "message": "復原"
+  },
+  "restore": {
+    "message": "還原"
+  },
+  "purge": {
+    "message": "永久刪除"
+  },
+  "emptyTrash": {
+    "message": "清空垃圾桶"
+  },
+  "sure": {
+    "message": "再按一次確認刪除"
+  },
+  "title": {
+    "message": "標題"
+  },
+  "address": {
+    "message": "網址"
+  },
+  "badAddress": {
+    "message": "請輸入 http:// 或 https:// 開頭的網址"
+  },
+  "collection": {
+    "message": "收藏夾"
+  },
+  "tags": {
+    "message": "標籤（用逗號分隔）"
+  },
+  "note": {
+    "message": "備註"
+  },
+  "save": {
+    "message": "儲存"
+  },
+  "cancel": {
+    "message": "取消"
+  },
+  "loading": {
+    "message": "載入中"
+  },
+  "files": {
+    "message": "匯入與匯出"
+  },
+  "export": {
+    "message": "匯出檔案"
+  },
+  "exportNote": {
+    "message": "一個檔案包含所有書籤、收藏夾和標籤。在另一台裝置匯入，就能更新那台的資料。"
+  },
+  "lastExport": {
+    "message": "上次匯出：$P1$",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "neverExported": {
+    "message": "還沒匯出過。移除 Pebble 或清除它的資料，書籤就會一起消失。"
+  },
+  "import": {
+    "message": "選擇檔案"
+  },
+  "importTitle": {
+    "message": "匯入"
+  },
+  "importNote": {
+    "message": "支援 Pebble 檔案，以及 Raindrop.io 或瀏覽器匯出的 HTML、CSV。"
+  },
+  "added": {
+    "message": "新增"
+  },
+  "updated": {
+    "message": "更新"
+  },
+  "deleted": {
+    "message": "刪除"
+  },
+  "same": {
+    "message": "已有或重複"
+  },
+  "newCollections": {
+    "message": "新增收藏夾"
+  },
+  "skipped": {
+    "message": "不是網址，略過"
+  },
+  "importNow": {
+    "message": "匯入"
+  },
+  "nothingNew": {
+    "message": "檔案裡的內容都已經有了。"
+  },
+  "imported": {
+    "message": "匯入完成：新增 $P1$ 筆，變更 $P2$ 筆",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "file_unknown": {
+    "message": "無法讀取這個檔案。請選擇 Pebble、HTML 或 CSV 檔。"
+  },
+  "file_newer": {
+    "message": "這個檔案來自較新版的 Pebble，請先更新這台的 Pebble。"
+  },
+  "file_empty": {
+    "message": "這個檔案裡沒有書籤。"
+  }
+}

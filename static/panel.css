@@ -1,0 +1,120 @@
+:root {
+  --bg: #fbfbfa; --raise: #fff; --ink: #22262a; --soft: #697077; --line: #e4e5e3; --hover: #f0f1ef;
+  --accent: #2f6b62; --on-accent: #fff; --warn-bg: #fbf0e2; --warn-ink: #7a4a12; --danger: #a8332b;
+  font: 13px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1d1f20; --raise: #282b2c; --ink: #e8e9e7; --soft: #9ba2a5; --line: #363a3b; --hover: #2a2d2e;
+    --accent: #83c4b8; --on-accent: #12211e; --warn-bg: #3b2e1c; --warn-ink: #f0c78f; --danger: #f0958c;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body, #app { height: 100%; margin: 0 }
+/* Chrome sets 75% on the body of extension pages */
+body { font-size: 13px }
+#app { display: flex; flex-direction: column; position: relative; overflow: hidden }
+button, input { font: inherit; color: inherit }
+button { border: 0; background: none; cursor: pointer; border-radius: 7px }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+small, .meta { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums }
+svg { flex: none }
+
+.top { position: relative; padding: 8px 10px 10px; border-bottom: 1px solid var(--line) }
+.bar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px }
+.bar small { margin-inline-end: auto }
+.bar .icon:last-child { margin-inline-start: auto }
+.picker { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 32px; padding: 4px 6px; font-size: 15px; font-weight: 600 }
+.picker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.picker:hover, .icon:hover, .choice:hover { background: var(--hover) }
+.search { display: flex; align-items: center; gap: 8px; height: 34px; padding-inline: 10px 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); color: var(--soft) }
+.search:focus-within { border-color: var(--accent) }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink) }
+.search input::placeholder { color: var(--soft) }
+.icon { display: grid; place-items: center; width: 28px; height: 28px; color: var(--soft) }
+.icon.on { color: var(--accent) }
+
+
+.list { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.scroll ul { position: relative; margin: 0; padding: 0; list-style: none; contain: strict }
+.scroll li { position: absolute; inset: 0 0 auto }
+
+.row { position: relative; height: 100% }
+.row a { display: flex; align-items: center; gap: 12px; height: 100%; padding-inline: 16px; color: inherit; text-decoration: none }
+.row:hover, .row:focus-within { background: var(--hover) }
+.text { min-width: 0; flex: 1 }
+.title, .meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.title { font-weight: 500 }
+.actions { position: absolute; inset: 0 8px 0 auto; display: flex; align-items: center; padding-inline-start: 8px; background: var(--hover); opacity: 0 }
+.row:hover .actions, .row:focus-within .actions { opacity: 1 }
+
+.empty { margin: 48px 24px; text-align: center; color: var(--soft) }
+.problem { display: flex; align-items: center; gap: 10px; margin: 10px; padding: 10px 12px; border-radius: 9px; background: var(--warn-bg); color: var(--warn-ink) }
+.problem span { flex: 1 }
+.problem button { flex: none; padding: 5px 10px; font-weight: 600; text-decoration: underline }
+
+.skeleton div { display: flex; align-items: center; gap: 12px; height: 54px; padding-inline: 16px }
+.skeleton i { width: 16px; height: 16px; border-radius: 4px; background: var(--line) }
+.skeleton span { flex: 1 }
+.skeleton b { display: block; height: 9px; margin-block: 7px; border-radius: 4px; background: var(--line) }
+
+footer { padding: 10px; border-top: 1px solid var(--line) }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 16px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none }
+.primary:focus-visible { outline-offset: 2px }
+.primary:disabled { opacity: .6; cursor: default }
+footer .primary { width: 100% }
+
+.sheet { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); outline: 0 }
+.sheet .bar { flex: none; margin: 0; padding: 10px 10px 8px 16px }
+h1, h2 { margin: 0; font-size: 15px; font-weight: 600 }
+h2 { font-size: 13px }
+.sheet .search { margin: 0 10px 8px; flex: none }
+.choice { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding-inline-end: 14px; border-radius: 0; text-align: start }
+.choice span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.choice[aria-current=true] { background: var(--hover); color: var(--accent); font-weight: 600 }
+
+.toast { position: absolute; inset: auto 10px 66px; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; background: var(--ink); color: var(--bg); visibility: hidden; opacity: 0; transition: opacity .15s }
+.toast[data-show=true] { visibility: visible; opacity: 1 }
+.toast span { flex: 1 }
+.toast button { font-weight: 600; text-decoration: underline }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+input:not([type=file]), select, textarea { min-width: 0 }
+button:disabled { opacity: .5; cursor: default }
+.grow { flex: 1 }
+.empty .plain { margin-top: 8px }
+.strip { padding: 6px 8px; border-bottom: 1px solid var(--line) }
+.foot { padding: 10px; border-top: 1px solid var(--line) }
+.foot .plain { width: 100% }
+.plain { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); font-weight: 600; cursor: pointer }
+.plain:hover { background: var(--hover) }
+.danger { padding: 5px 8px; color: var(--danger); font-weight: 600 }
+.danger:hover { background: var(--hover) }
+.danger.armed { background: var(--danger); color: var(--bg) }
+.place { display: flex; align-items: center; height: 100%; padding-inline-end: 8px }
+.place:hover { background: var(--hover) }
+.place .icon { opacity: 0 }
+.place:hover .icon, .place:focus-within .icon { opacity: 1 }
+.fields { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 8px 16px 20px }
+.fields > label { display: grid; gap: 5px; font-weight: 600 }
+.fields input:not([type=file]), .fields select, .fields textarea { width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); color: var(--ink); font: inherit; font-weight: 400; resize: vertical }
+.fields em, .warn { color: var(--danger); font-style: normal }
+.fields p { margin: 0; color: var(--soft) }
+.fields p.warn { color: var(--danger) }
+.fields section { display: grid; gap: 10px; justify-items: start; padding-bottom: 20px }
+.fields section + section { padding-top: 20px; border-top: 1px solid var(--line) }
+.apart { display: grid; gap: 8px; justify-items: start; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line) }
+.apart .danger { margin-inline-start: -8px }
+.file { position: relative }
+.file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0 }
+.file:focus-within { outline: 2px solid var(--accent) }
+.preview { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise) }
+.preview strong { overflow-wrap: anywhere }
+.preview dl { margin: 8px 0 12px }
+.preview dl div { display: flex; justify-content: space-between; padding-block: 3px }
+.preview dt { color: var(--soft) }
+.preview dd { margin: 0; font-variant-numeric: tabular-nums }
+.pair { display: flex; gap: 8px }

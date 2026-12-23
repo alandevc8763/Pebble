@@ -9,7 +9,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/pebble-zh-TW.png" alt="Pebble 將同一份書籤依資料夾分組的書籤、儲存頁面後跳出的面板，以及依時間分組的封面卡片" width="1000" />
+  <img src="docs/img/pebble-zh-TW.png" alt="Pebble 將同一份書籤依資料夾分組的書籤、儲存頁面後跳出的面板，以及以封面卡片顯示的資料夾" width="1000" />
 </p>
 
 ## 功能
@@ -63,6 +63,10 @@ git pull && npm install && npm run build
 ## 功能細節
 
 ### 分組
+
+<p align="center">
+  <img src="docs/img/groups-zh-TW.png" alt="同一份書籤依標籤、依網站，以及依時間以緊湊清單分組" width="1000" />
+</p>
 
 | 分組方式 | 階層 |
 | --- | --- |

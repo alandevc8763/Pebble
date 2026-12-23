@@ -9,7 +9,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, the panel that opens after saving a page, and cover cards by date" width="1000" />
+  <img src="docs/img/pebble-en.png" alt="Pebble grouping the same bookmarks by folder, the panel that opens after saving a page, and folders shown as cover cards" width="1000" />
 </p>
 
 ## Features
@@ -63,6 +63,10 @@ See [SECURITY.md](SECURITY.md) for permissions and how to report a problem.
 ## Features in Detail
 
 ### Grouping
+
+<p align="center">
+  <img src="docs/img/groups-en.png" alt="The same bookmarks grouped by tag, by site, and by date in a compact list" width="1000" />
+</p>
 
 | Group by | Levels |
 | --- | --- |

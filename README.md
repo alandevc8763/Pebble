@@ -19,7 +19,8 @@
 - **Everything in one tree**: nested folders open in place, and stay in view at the top as you scroll through them
 - **Four ways to group**: folders, tags, sites or dates, each with its own levels
 - **Lists or cover cards**: covers are pictures taken on your own device, never downloaded
-- **Quick to tidy**: drag bookmarks and folders, select several to move or tag, and undo
+- **Quick to tidy**: drag bookmarks and folders, select several to move or tag, and undo any of it
+- **Backs itself up**: writes a daily copy to a folder you choose, such as one in iCloud or Google Drive
 - **Save first, adjust after**: one click saves the page and opens it, ready to rename, file, tag or delete. Changes keep themselves
 - **Good guesses**: suggests the folders and tags you already use for that site
 - **Knows the page you're on**: the bottom bar shows whether it's saved and where
@@ -40,7 +41,7 @@ npm run build
 ```
 
 1. Open `chrome://extensions` and turn on **Developer mode**
-2. Choose **Load unpacked** and select the `dist` folder
+2. Choose **Load unpacked** and select the `extension` folder
 3. Click the Pebble icon in the toolbar, or press `Ctrl+.` (`⌘+.` on a Mac)
 
 **Update**
@@ -51,12 +52,24 @@ git pull && npm install && npm run build
 
 Then press the reload button for Pebble in `chrome://extensions`. Don't remove and add it again: removing Pebble deletes your bookmarks.
 
+**Coming from 0.6.0 or older**
+
+Up to 0.6.0, Chrome tied your bookmarks to the location of the `dist` folder. Since 0.7.0 Pebble has a fixed id, so the folder can move, but Chrome sees it as a different extension that starts empty. Bring your bookmarks over once:
+
+1. Leave the old Pebble and its `dist` folder in place. In its Settings, choose **Export file**, with covers included
+2. Get 0.7.0, build it, and load the new `extension` folder with **Load unpacked**. Both versions now show up side by side
+3. In the new Pebble (version 0.7.0), import that file and check your bookmarks
+4. Only then remove the old one
+
+Display, language and cover settings start fresh.
+
 ## Safety
 
-- **Removing Pebble, or clearing its data, deletes your bookmarks.** Export regularly. Settings shows when you last did
-- Exported files are plain, unencrypted JSON
+- **Removing Pebble, or clearing its data, deletes your bookmarks.** Turn on automatic backup in Settings, or export regularly
+- Backups pause if Chrome wants your permission again. Pebble shows a notice with a button to resume
+- Exported files and backups are plain, unencrypted JSON
 - Imports show what will change before anything is written, and are stored completely or not at all
-- Moving to Trash can be undone. Deleting from Trash can't
+- Moving to Trash, and deleting, moving or renaming folders, can be undone. Deleting from Trash can't
 
 See [SECURITY.md](SECURITY.md) for permissions and how to report a problem.
 
@@ -96,13 +109,26 @@ Press **Save** and the page is stored at once, then opens in a panel where you c
 - Drag a bookmark onto a folder, a tag, Favorites or Trash. Links from a web page can be dropped on a folder or tag too
 - Point at a site icon to get a checkbox. `Shift`-click selects a range
 - `/` searches, `↓` moves into the list. There, `←` `→` close and open, `Enter` opens, `Space` selects, `E` edits and `Delete` moves to Trash
+- `Ctrl+Z` (`⌘Z` on a Mac) takes back the last change that offered **Undo**, even after the message is gone. It only remembers one step, until the panel closes, and leaves later edits alone
+
+### Automatic backup
+
+Choose a folder in **Settings → Automatic backup**. Chrome doesn't accept Documents or Downloads itself, so make a folder inside. After that:
+
+- A copy is written about two seconds after each change, while the panel is open. If you close it sooner, the copy is made the next time you open it
+- Each day with changes gets its own file, and the last 14 are kept. Pebble only ever deletes its own files, and devices sharing a folder don't touch each other's
+- Covers are left out. Use **Export file** to include them
+- To restore, import the backup file. Importing merges, so it brings back what is missing but doesn't undo later edits or permanent deletes
+
+Pebble itself still doesn't use the network. If the folder is synced, that is done by iCloud, Google Drive or whichever app you use.
 
 ### Several devices
 
 **Export file** in Settings creates `pebble-<date>.json` with every bookmark, folder and tag, and covers if you want them. Importing it on another device merges, it does not replace:
 
-- If both devices changed the same bookmark, the later change wins. This compares whole bookmarks and relies on each device's clock
-- The same address or folder created on both devices becomes one
+- Changes are compared per field and per tag. If one device adds a tag and the other changes the note, both are kept
+- If both devices changed the same field, the later change wins, according to each device's clock
+- The same address saved on both devices becomes one bookmark with the tags and notes of both. Folders with the same name are joined too
 - Deletions travel too, and an older file can't bring back something deleted for good
 - Importing the same file again changes nothing
 
@@ -127,6 +153,7 @@ src/
   model.ts        Data types, merging, search. Pure functions
   tree.ts         Grouping by folder, tag, site or date, and sorting. Pure functions
   covers.ts       Takes and scales cover pictures
+  backup.ts       Automatic copies in a folder the user picked
   files.ts        Export format, and the Pebble, HTML and CSV readers
   db.ts           IndexedDB. One change is one transaction
   store.ts        State, and every action the interface can take

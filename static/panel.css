@@ -255,3 +255,13 @@ footer[data-picking=true] .plain { width: 36px; padding: 0 }
   .foot small { visibility: hidden }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+
+/* Backup */
+.notice { display: flex; align-items: center; gap: 8px; flex: none; margin: 6px 10px 2px; padding: 6px 6px 6px 12px; border-radius: 9px; background: var(--tint); font-size: 12px; line-height: 1.4 }
+.notice[data-trouble=true] { background: var(--warn-bg); color: var(--warn-ink) }
+.notice span { flex: 1 }
+.notice > button:not(.icon) { flex: none; padding: 5px 8px; font-weight: 600 }
+.notice > button:not(.icon):hover { background: var(--hover); color: var(--ink) }
+.fields .folder { display: flex; align-items: center; gap: 7px; color: var(--ink) }
+.folder strong { overflow-wrap: anywhere }
+.fields section .pair { flex-wrap: wrap }

@@ -1,5 +1,5 @@
 import { isCover, type Cover } from './covers'
-import { isWeb, live, type Bookmark, type Collection, type Data, type Tombstone } from './model'
+import { isWeb, live, type Bookmark, type Collection, type Data, type Edits, type Tombstone } from './model'
 
 export class FileError extends Error { constructor(readonly reason: 'unknown' | 'newer' | 'empty') { super(reason) } }
 export interface Parsed { data: Data; covers: Cover[]; foreign: boolean; skipped: number }
@@ -20,6 +20,11 @@ export function parse(content: string): Parsed {
 
 const str = (v: unknown) => typeof v === 'string' ? v : ''
 const num = (v: unknown, or = 0) => typeof v === 'number' && Number.isFinite(v) ? v : or
+
+const edits = (v: unknown): { edits?: Edits } => {
+  if (!v || typeof v !== 'object') return {}
+  return { edits: Object.fromEntries(Object.entries(v).filter(([k, n]) => k !== '__proto__' && typeof n === 'number' && Number.isFinite(n))) }
+}
 
 function fromPebble(body: string): Parsed {
   let json: any
@@ -42,10 +47,10 @@ function fromPebble(body: string): Parsed {
         id: r.id, url: r.url, title: str(r.title) || r.url, note: str(r.note),
         tags: Array.isArray(r.tags) ? r.tags.filter((x: unknown) => typeof x === 'string' && x) : [],
         collectionId: str(r.collectionId) || null, favorite: r.favorite === true,
-        createdAt: num(r.createdAt), updatedAt: num(r.updatedAt), trashedAt: num(r.trashedAt) || null
+        createdAt: num(r.createdAt), updatedAt: num(r.updatedAt), trashedAt: num(r.trashedAt) || null, ...edits(r.edits)
       } : undefined),
       collections: clean<Collection>(json.collections, r => str(r.title) ? {
-        id: r.id, title: r.title, parentId: str(r.parentId) || null, updatedAt: num(r.updatedAt)
+        id: r.id, title: r.title, parentId: str(r.parentId) || null, updatedAt: num(r.updatedAt), ...edits(r.edits)
       } : undefined)
     },
     get skipped() { return skipped }

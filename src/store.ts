@@ -1,9 +1,10 @@
 import { batch, computed, effect, signal } from '@preact/signals'
+import { changed, startBackup } from './backup'
 import { askPermission, dropPermission, fromFile, permitted, photograph, type Cover } from './covers'
 import * as db from './db'
 import { FileError, parse, serialize, type Parsed } from './files'
 import { locale, t } from './i18n'
-import { branch, bury, flatten, isWeb, live, matcher, merge, urlKey, type Bookmark, type Collection, type Data, type Merge } from './model'
+import { after, branch, bury, flatten, isWeb, live, matcher, merge, revert, revise, urlKey, type Bookmark, type Collection, type Data, type Merge, type Tombstone } from './model'
 import { arrange, cleanTag, groupKeys, host, opensByDefault, sortMarks, type Arrange, type By, type GroupRow, type Sort } from './tree'
 
 interface Toast { text: string; action?: { label: string; run: () => void } }
@@ -153,6 +154,7 @@ async function commit(changes: Partial<Data>, covers: Cover[] = []): Promise<boo
   apply(full)
   showCovers(covers)
   const slow = setTimeout(() => notify(t('notStoredYet')), 4000)
+  if (full.bookmarks.length || full.collections.length) changed()
   try {
     await db.save(full, covers)
     others.postMessage({ ...full, covers })
@@ -219,19 +221,40 @@ export async function fillCover(replace = false): Promise<void> {
   else if (replace) notify(t('noPhoto'))
 }
 
+/* Undo */
+
+let lastStep: (() => void) | undefined
+/** Takes back the last change that offered it. Works after the message is gone, too. */
+export const undo = () => lastStep?.()
+
+type Steps<T> = [before: T[], done: (T | Tombstone)[], now: Map<string, T | Tombstone>]
+function back<T extends Bookmark | Collection>(...[before, done, now]: Steps<T>): T[] {
+  return before.flatMap((was, i) => {
+    const did = done[i], is = now.get(was.id)
+    if (live<T>(did)) return live<T>(is) ? [revert(was, did, is)] : []
+    return is && !live<T>(is) ? [{ ...was, updatedAt: after(is) }] : []
+  })
+}
+function offerUndo(message: string, before: { bookmarks: Bookmark[]; collections: Collection[] }, done: Data) {
+  const run = () => {
+    lastStep = undefined
+    toast.value = undefined
+    void commit({ bookmarks: back(before.bookmarks, done.bookmarks, marks.value), collections: back(before.collections, done.collections, cols.value) })
+  }
+  lastStep = run
+  notify(message, { label: t('undo'), run })
+}
+
 /* Bookmarks */
 
 const latest = (ids: Iterable<string>): Bookmark[] => [...ids].map(id => marks.value.get(id)).filter(b => live<Bookmark>(b))
 
 /** Changes several bookmarks at once. With a message, offers to undo all of it. */
 async function change(ids: Iterable<string>, set: (b: Bookmark) => Partial<Bookmark>, message?: string): Promise<boolean> {
-  const before = latest(ids), now = Date.now()
+  const before = latest(ids)
   if (!before.length) return false
-  const ok = await commit({ bookmarks: before.map(b => ({ ...b, ...set(b), updatedAt: now })) })
-  if (ok && message) notify(message, {
-    label: t('undo'),
-    run: () => { toast.value = undefined; void commit({ bookmarks: before.map(b => ({ ...b, updatedAt: Date.now() })) }) }
-  })
+  const done = before.map(b => revise(b, set(b))), ok = await commit({ bookmarks: done })
+  if (ok && message) offerUndo(message, { bookmarks: before, collections: [] }, { bookmarks: done, collections: [] })
   return ok
 }
 
@@ -244,7 +267,7 @@ export async function edit(b: Bookmark, set: Partial<Bookmark>) {
 }
 export const trash = (ids: string[]) => change(ids, () => ({ trashedAt: Date.now() }), ids.length > 1 ? t('removedMany', String(ids.length)) : t('removed'))
 export const restore = (b: Bookmark) => edit(b, { trashedAt: null })
-export const purge = (list: Bookmark[]) => commit({ bookmarks: list.map(b => bury(b.id, Date.now())) }, list.map(b => ({ key: urlKey(b.url), data: '', updatedAt: Date.now() })))
+export const purge = (list: Bookmark[]) => commit({ bookmarks: list.map(b => bury(b.id, after(b))) }, list.map(b => ({ key: urlKey(b.url), data: '', updatedAt: Date.now() })))
 export const trashed = () => bookmarks.value.filter(b => b.trashedAt)
 export const move = (ids: string[], to: string | null) => change(ids, () => ({ collectionId: to, trashedAt: null }), t('moved', folderName(to)))
 export const addTags = (ids: string[], tags: string[]) =>
@@ -313,10 +336,12 @@ async function readPage() {
 
 export async function add(url: string, title: string, to: { folder?: string | null; tag?: string }): Promise<Bookmark | undefined> {
   const key = urlKey(url), found = bookmarks.value.find(b => urlKey(b.url) === key), now = Date.now()
-  const b: Bookmark = found ? { ...found } : { id: crypto.randomUUID(), url, title, note: '', tags: [], collectionId: null, favorite: false, createdAt: now, updatedAt: now, trashedAt: null }
-  if (to.folder !== undefined) b.collectionId = to.folder
-  if (to.tag && !b.tags.includes(to.tag)) b.tags = [...b.tags, to.tag]
-  const saved = { ...b, trashedAt: null, updatedAt: now }
+  const b: Bookmark = found ?? { id: crypto.randomUUID(), url, title, note: '', tags: [], collectionId: null, favorite: false, createdAt: now, updatedAt: now, trashedAt: null }
+  const set = {
+    collectionId: to.folder !== undefined ? to.folder : b.collectionId,
+    tags: to.tag && !b.tags.includes(to.tag) ? [...b.tags, to.tag] : b.tags, trashedAt: null
+  }
+  const saved = found ? revise(found, set) : { ...b, ...set }
   return await commit({ bookmarks: [saved] }) ? saved : undefined
 }
 export async function savePage() {
@@ -340,8 +365,12 @@ export async function visit(b: Bookmark) {
 /* Folders */
 
 export async function saveFolder(id: string | undefined, title: string, parentId: string | null) {
-  const c: Collection = { id: id ?? crypto.randomUUID(), title, parentId, updatedAt: Date.now() }
+  const old = folders.value.find(c => c.id === id)
+  if (old && old.title === title && old.parentId === parentId) return old.id
+  const c: Collection = old ? revise(old, { title, parentId }) : { id: crypto.randomUUID(), title, parentId, updatedAt: Date.now() }
   if (!await commit({ collections: [c] })) return undefined
+  if (old) offerUndo(old.parentId === parentId ? t('folderRenamed', title) : t('folderMoved', title, parentId ? folderName(parentId) : t('topLevel')),
+    { bookmarks: [], collections: [old] }, { bookmarks: [], collections: [c] })
   if (parentId && !flipped.value.has(`folder:${parentId}`)) toggle({ key: `folder:${parentId}` })
   return c.id
 }
@@ -351,12 +380,11 @@ export function nestFolder(id: string, into: string | null) {
   if (c && c.parentId !== into && canNest(id, into)) void saveFolder(id, c.title, into)
 }
 /** Bookmarks inside are kept and become unsorted. */
-export function removeFolder(id: string) {
-  const ids = branch(folderRows.value, id), now = Date.now()
-  return commit({
-    collections: [...ids].map(x => bury(x, now)),
-    bookmarks: bookmarks.value.filter(b => b.collectionId && ids.has(b.collectionId)).map(b => ({ ...b, collectionId: null, updatedAt: now }))
-  })
+export async function removeFolder(id: string) {
+  const ids = branch(folderRows.value, id), name = folderName(id)
+  const before = { collections: folders.value.filter(c => ids.has(c.id)), bookmarks: bookmarks.value.filter(b => b.collectionId && ids.has(b.collectionId)) }
+  const done: Data = { collections: before.collections.map(c => bury(c.id, after(c))), bookmarks: before.bookmarks.map(b => revise(b, { collectionId: null })) }
+  if (await commit(done)) offerUndo(t('folderRemoved', name), before, done)
 }
 
 /* Dragging */
@@ -423,7 +451,10 @@ export async function importFile({ parsed }: Preview) {
 }
 
 export function start() {
-  void load()
+  void load().then(() => startBackup(() => {
+    const all = everything()
+    return status.value === 'ready' && (all.bookmarks.length || all.collections.length) ? serialize(all) : undefined
+  }))
   void navigator.storage?.persist?.()
   void readAuto()
   chrome.permissions.onRemoved.addListener(readAuto)

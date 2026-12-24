@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -451,6 +451,129 @@ test('select several, then move and tag them; keyboard only', async ({ open }) =
   await page.keyboard.press('ArrowLeft')
   await row(page, 'Gamma').waitFor({ state: 'detached' })
   assert.deepEqual(page.errors, [])
+})
+
+test('folders: deleting, moving and renaming can be undone, also by keyboard and after other edits', async ({ open }) => {
+  let page = await open()
+  await bring(page, file('a.json', small))
+  await expand(page)
+  const before = await levels(page)
+  await group(page, 'Work').hover()
+  await click(page, 'Edit: Work')
+  await click(page, 'Delete folder')
+  await click(page, 'Click again to delete')
+  await page.getByText('Deleted folder Work').waitFor()
+  assert.deepEqual(await levels(page), ['Home', '-undefined', 'Unsorted', '-Alpha', '-Beta', '-Gamma', '-Delta'])
+  await row(page, 'Alpha').hover()
+  await click(row(page, 'Alpha'), 'Add to favorites')
+  await shot(page, 'folder-deleted')
+  await click(page, 'Undo')
+  await group(page, 'Docs').waitFor()
+  assert.deepEqual((await levels(page)).filter(x => !/Favorites|^-Alpha$/.test(x)), before.filter(x => x !== '-Alpha'))
+  await group(page, 'Work').dragTo(group(page, 'Home'))
+  await page.getByText('Moved Work to Home').waitFor()
+  await page.locator('#outline').focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  await page.waitForFunction(() => document.querySelectorAll('.rows .group[aria-level="3"]').length === 0)
+  await group(page, 'Home').hover()
+  await click(page, 'Edit: Home')
+  await page.getByLabel('Name', { exact: true }).fill('House')
+  await click(page.locator('.sheet'), 'Save')
+  await group(page, 'House').waitFor()
+  await click(page, 'Undo')
+  await group(page, 'Home').waitFor()
+  await page.close()
+  page = await open()
+  await group(page, 'Docs').waitFor()
+  assert.equal(await group(page, 'Docs').getAttribute('aria-level'), '2')
+  assert.deepEqual(page.errors, [])
+})
+
+//the folder picker is a system window, so a private folder of the browser stands in for the one the user picks
+//reading a file in the very moment it is replaced fails, so that is tried again
+const backups = async (page, tries = 5) => {
+  try { return await readBackups(page) } catch (e) { if (!tries) throw e; await page.waitForTimeout(50); return backups(page, tries - 1) }
+}
+const readBackups = page => page.evaluate(async () => {
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true }), out = {}
+  //Chrome's own temporary file is there while a copy is being written
+  for await (const [name, h] of dir.entries()) if (!name.endsWith('.crswap')) out[name] = await (await h.getFile()).text()
+  return out
+})
+const access = (page, value) => page.addInitScript(value => {
+  window.access = value
+  FileSystemHandle.prototype.queryPermission = async () => window.access
+  FileSystemHandle.prototype.requestPermission = async () => window.access = 'granted'
+  window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true })
+}, value)
+
+test('backup: written after changes, catches up, asks again, keeps 14, restores elsewhere', async ({ ctx, open, device }) => {
+  await access(ctx, 'granted')
+  let page = await open()
+  await bring(page, file('a.json', library(12)))
+  await page.getByText('exist only in this browser').waitFor()
+  await shot(page, 'backup-hint')
+  await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true }), id = localStorage.getItem('device')
+    for (const name of [...Array.from({ length: 20 }, (_, i) => `pebble-backup-${id}-2025-01-${String(i + 1).padStart(2, '0')}.json`), 'pebble-backup-other1-2020-01-01.json', 'mine.txt'])
+      await (await dir.getFileHandle(name, { create: true })).createWritable().then(async w => { await w.write('x'); await w.close() })
+  })
+  await click(page, 'Set up backup')
+  await click(page.locator('.sheet'), 'Choose folder')
+  await page.getByText('Last backup:').waitFor()
+  await shot(page, 'backup')
+  let files = Object.keys(await backups(page))
+  assert.equal(files.length, 16)
+  assert.ok(files.includes('mine.txt') && files.includes('pebble-backup-other1-2020-01-01.json'))
+  await click(page.locator('.sheet'), 'Close')
+  const today = async p => Object.entries(await backups(p)).filter(([, v]) => v !== 'x').map(([, v]) => v)
+  await expand(page)
+  const remove = async (p, name) => { await row(p, name).hover(); await click(row(p, name), 'Move to Trash') }
+  const until = async (p, id) => {
+    for (let i = 0; i < 40; i++) { if (JSON.parse((await today(p))[0]).bookmarks.find(b => b.id === id).trashedAt) return; await p.waitForTimeout(100) }
+    throw new Error(`${id} never reached the backup`)
+  }
+  await remove(page, '#1 with')
+  await until(page, 'b1')
+  //closed before the copy was made: the next panel makes it
+  await remove(page, '#2 with')
+  await page.close()
+  page = await open()
+  await until(page, 'b2')
+  await page.close()
+  //Chrome let the access lapse
+  await access(ctx, 'prompt')
+  page = await open()
+  await page.getByText('Backups are paused').waitFor()
+  await shot(page, 'backup-paused')
+  await remove(page, '#3 with')
+  await page.waitForTimeout(1800)
+  assert.equal(JSON.parse((await today(page))[0]).bookmarks.find(b => b.id === 'b3').trashedAt, null)
+  await click(page, 'Resume')
+  await until(page, 'b3')
+  await page.getByText('Backups are paused').waitFor({ state: 'detached' })
+  const [copy] = await today(page), b = await (await device()).open()
+  await bring(b, file('restored.json', copy))
+  await expand(b)
+  await row(b, '#0 with').waitFor()
+  await click(page.locator('header'), 'Settings')
+  await click(page.locator('.sheet'), 'Turn off')
+  await page.getByRole('button', { name: 'Choose folder' }).waitFor()
+  assert.deepEqual([...page.errors, ...b.errors], [])
+})
+
+test('keeps its id and bookmarks when the folder it runs from moves', async () => {
+  const at = mkdtempSync(join(tmpdir(), 'pebble-move-')), profile = join(at, 'profile')
+  try {
+    const run = async (dir, use) => {
+      cpSync('dist-test', join(at, dir), { recursive: true })
+      const b = await browser(join(at, dir), profile)
+      try { await use(await b.open()); return b.origin } finally { await b.ctx.close() }
+    }
+    const one = await run('first', async page => { await bring(page, file('a.json', library(3))) })
+    const two = await run('second', async page => { await expand(page); await row(page, '#0 with').waitFor() })
+    assert.equal(one, two)
+  } finally { rmSync(at, { recursive: true, force: true }) }
 })
 
 test('panels in two windows stay in step', async ({ open }) => {

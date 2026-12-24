@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { backup, chooseFolder, inTab, openInTab, resume, stopBackup } from './backup'
 import { choice, choose, locale, names, t } from './i18n'
 import { branch, isWeb, urlKey } from './model'
 import {
@@ -214,6 +215,27 @@ export function BookmarkSheet({ onClose }: Close) {
   )
 }
 
+function BackupSection() {
+  const [refused, setRefused] = useState(false), { state, folder, at } = backup.value
+  const run = async (act: () => Promise<boolean>) => { setRefused(false); setRefused(!await act()) }
+  return <section>
+    <h2>{t('backup')}</h2>
+    <p>{t('backupNote')}</p>
+    {state === 'off' ? <button class="primary" onClick={() => run(chooseFolder)}>{t('chooseFolder')}</button> : <>
+      <p class="folder"><Icon name="folder" /><strong>{folder}</strong></p>
+      {state === 'on' ? <p>{at ? t('backedUp', new Date(at).toLocaleString(locale.value)) : t('backupSoon')}</p>
+        : <p class="warn" role="alert">{t(state === 'paused' ? 'backupPaused' : 'backupFailed')}</p>}
+      <div class="pair">
+        {state === 'paused' && <button class="primary" onClick={() => run(resume)}>{t('resumeBackup')}</button>}
+        <button class="plain" onClick={() => run(chooseFolder)}>{t('changeFolder')}</button>
+        <button class="plain" onClick={() => { setRefused(false); void stopBackup() }}>{t('stopBackup')}</button>
+      </div>
+    </>}
+    {refused && <p class="warn" role="alert">{t('backupRefused')}</p>}
+    {refused && !inTab.value && <button class="link" onClick={openInTab}>{t('openInTab')}</button>}
+  </section>
+}
+
 export function SettingsSheet({ onClose }: Close) {
   const [preview, setPreview] = useState<Preview | string>(), [withCovers, setWithCovers] = useState(true)
   const p = typeof preview === 'object' ? preview : undefined, r = p?.result
@@ -222,12 +244,13 @@ export function SettingsSheet({ onClose }: Close) {
   return (
     <Sheet label={t('settings')} onClose={onClose}>
       <div class="fields">
+        <BackupSection />
         <section>
           <h2>{t('export')}</h2>
           <p>{t('exportNote')}</p>
           <button class="primary" data-first onClick={() => exportFile(withCovers)}>{t('export')}</button>
           <label class="tick"><input type="checkbox" checked={withCovers} onChange={e => setWithCovers(e.currentTarget.checked)} />{t('withCovers')}</label>
-          <p class={lastExport.value ? '' : 'warn'}>{lastExport.value ? t('lastExport', new Date(lastExport.value).toLocaleString(locale.value)) : t('neverExported')}</p>
+          <p class={lastExport.value || backup.value.state === 'on' ? '' : 'warn'}>{lastExport.value ? t('lastExport', new Date(lastExport.value).toLocaleString(locale.value)) : t('neverExported')}</p>
         </section>
         <section>
           <h2>{t('importTitle')}</h2>

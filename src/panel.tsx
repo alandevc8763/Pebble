@@ -1,11 +1,13 @@
+import { signal } from '@preact/signals'
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import { backup, openInTab, resume } from './backup'
 import { t } from './i18n'
 import { Outline, type Edit } from './outline'
 import { AddTagsSheet, BookmarkSheet, FolderPicker, FolderSheet, SettingsSheet, TagSheet } from './sheets'
 import {
   autoCovers, clearSelection, editing, foldAll, folderName, load, move, notify, openEditor, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
-  targetFolder, toast, total, trash, tree, view, type View
+  targetFolder, toast, total, trash, tree, undo, view, type View
 } from './store'
 import { Icon, IconButton } from './ui'
 
@@ -56,13 +58,29 @@ function PageBar({ onTarget }: { onTarget: () => void }) {
   </>
 }
 
+const dismissed = signal(localStorage.getItem('backupHint') === 'no')
+/** Speaks up when backups have stopped, and once when there are none. */
+function BackupNotice({ onSettings }: { onSettings: () => void }) {
+  const { state } = backup.value, trouble = state === 'paused' || state === 'failed'
+  if (status.value !== 'ready' || (!trouble && (state !== 'off' || dismissed.value || total.value < 10))) return null
+  return <aside class="notice" data-trouble={trouble} role={trouble ? 'alert' : undefined}>
+    <span>{t(state === 'paused' ? 'backupPaused' : state === 'failed' ? 'backupFailed' : 'backupHint')}</span>
+    {state === 'paused' ? <button onClick={async () => { if (!await resume()) void openInTab() }}>{t('resumeBackup')}</button> : <button onClick={onSettings}>{t(trouble ? 'settings' : 'setUp')}</button>}
+    {!trouble && <IconButton name="close" label={t('dismiss')} onClick={() => { dismissed.value = true; localStorage.setItem('backupHint', 'no') }} />}
+  </aside>
+}
+
 type Open = Edit | { sheet: 'settings' | 'target' | 'move' | 'addTags' }
 
 function App() {
-  const [open, setOpen] = useState<Open>()
+  const [open, setOpen] = useState<Open | undefined>(() => location.hash === '#backup' ? { sheet: 'settings' } : undefined)
   const close = () => setOpen(undefined)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !(e.target as Element).matches('input:not([type=radio]), textarea') && !document.querySelector('.sheet')) {
+        e.preventDefault()
+        return undo()
+      }
       if (e.key !== '/' || (e.target as Element).matches('input, textarea, select') || document.querySelector('.sheet')) return
       e.preventDefault()
       document.getElementById('search')?.focus()
@@ -97,6 +115,7 @@ function App() {
         </div>
         <ViewMenu onCovers={() => { document.getElementById('view')?.hidePopover(); setOpen({ sheet: 'settings' }) }} />
       </header>
+      {!busy && <BackupNotice onSettings={() => setOpen({ sheet: 'settings' })} />}
       <main inert={busy}><Main onSettings={() => setOpen({ sheet: 'settings' })} onEdit={setOpen} /></main>
       <footer inert={busy} data-picking={n > 0}>
         {n > 0 ? <>

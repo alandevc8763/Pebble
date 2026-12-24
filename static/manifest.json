@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pebble",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArEUR1Q0I+pTsp2CVjowp3Ra7nEi16aQhpYDq6B1shYuDEibwZVcIlzjUzv6jvl114Ic0RLMLG730Dv4zBIzQS9Zknh6fsFDnoKExt5wvnr9987UsIDA4qtfTHPkdpWTOdymk96bXLh9PNNd2R+HtMxTQSyCf7I0CjsVJg2zbT2R/ni4psbZAC2MJAin9tZBmqvK38o67aTKS4d6QO7QDFlnYxaYXTp4NpWXKDqi2MbXl1BUdsqql0/SPXkPeUrqojvOqYvcIrGKoXP4U9OMxyVaNymTVDR3jmLEdduxaHJsjYPn9dE7PsFDZGRi90bTXJNxI8Nz4JDeAWC7RKn4vbwIDAQAB",
   "version": "0.0.0",
   "description": "__MSG_description__",
   "default_locale": "en",

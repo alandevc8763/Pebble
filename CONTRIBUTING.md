@@ -8,7 +8,7 @@ npx playwright-core install chromium
 npm run watch
 ```
 
-Load `dist` as an unpacked extension, and press reload in `chrome://extensions` after a change.
+Load `extension` as an unpacked extension, and press reload in `chrome://extensions` after a change.
 
 ## Before a pull request
 
@@ -22,5 +22,6 @@ This runs the type check, the merge tests and the browser tests, in about 20 sec
 
 - **No network.** Pebble makes no requests, and the browser tests fail if it does
 - **Don't lose bookmarks.** A change to `model.ts`, `files.ts` or `db.ts` needs a test. Files exported by older versions must stay readable; if the format changes, raise `VERSION` in `files.ts`
+- **Keep the `key` in the manifest.** It fixes the extension's id. Changing it separates people from their bookmarks
 - **Both languages.** Every message goes in `src/locales/en.json` and `zh-TW.json`. The type check fails if one is missing
 - **Both READMEs.** Keep `README.md` and `README_TW.md` in step

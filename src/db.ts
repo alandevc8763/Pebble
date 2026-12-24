@@ -7,7 +7,7 @@ let opening: Promise<IDBDatabase> | undefined
 
 function open(): Promise<IDBDatabase> {
   return opening ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('pebble', 3)
+    const req = indexedDB.open('pebble', 4)
     req.onupgradeneeded = () => {
       const db = req.result
       //version 1 only held a disposable copy of server data
@@ -16,6 +16,7 @@ function open(): Promise<IDBDatabase> {
       add('bookmarks', 'id')
       add('collections', 'id')
       add('covers', 'key')
+      add('kept', 'key')
     }
     req.onsuccess = () => {
       const db = req.result
@@ -66,6 +67,25 @@ export async function allCovers(): Promise<Cover[]> {
   return new Promise((resolve, reject) => {
     const req = db.transaction('covers').objectStore('covers').getAll()
     req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+/* Things only this device needs, such as the backup folder. Never exported. */
+export async function remember(key: string, value: unknown): Promise<void> {
+  const db = await open()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kept', 'readwrite'), store = tx.objectStore('kept')
+    value === undefined ? store.delete(key) : store.put({ key, value })
+    tx.oncomplete = () => resolve()
+    tx.onerror = tx.onabort = () => reject(tx.error)
+  })
+}
+export async function recall<T>(key: string): Promise<T | undefined> {
+  const db = await open()
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('kept').objectStore('kept').get(key)
+    req.onsuccess = () => resolve(req.result?.value)
     req.onerror = () => reject(req.error)
   })
 }

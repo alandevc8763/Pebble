@@ -9,13 +9,20 @@ export interface Bookmark {
   createdAt: number
   updatedAt: number
   trashedAt: number | null
+  edits?: Edits
 }
 export interface Collection {
   id: string
   title: string
   parentId: string | null
   updatedAt: number
+  edits?: Edits
 }
+/**
+  When each field was last changed, so two devices can change different fields of one record.
+  `tag:x` is when tag x was added or removed. `base` stands for every field that isn't listed.
+*/
+export type Edits = Record<string, number>
 /** Left behind by a permanent delete, so an older file can't bring the record back. Holds no content. */
 export interface Tombstone { id: string; updatedAt: number; purged: true }
 
@@ -27,6 +34,78 @@ export interface Merge { changes: Data; added: number; updated: number; removed:
 
 export const live = <T extends { id: string }>(r: T | Tombstone | undefined): r is T => !!r && !('purged' in r)
 export const bury = (id: string, updatedAt: number): Tombstone => ({ id, updatedAt, purged: true })
+/** Now, but always after the change it builds on, even if that came from a device whose clock is ahead. */
+export const after = (r: { updatedAt: number }): number => Math.max(Date.now(), r.updatedAt + 1)
+
+type Item = Bookmark | Collection
+const fieldsOf = (r: Item) => 'url' in r ? ['title', 'url', 'note', 'collectionId', 'favorite'] : ['title', 'parentId']
+const get = (r: Item, field: string) => (r as unknown as Record<string, unknown>)[field]
+const tagsOf = (r: Item) => 'tags' in r ? r.tags : []
+
+/** The record with `change` made to it, remembering when each field changed. */
+export function revise<T extends Item>(old: T, change: Partial<T>): T {
+  const at = after(old), next = { ...old, ...change }, edits: Edits = { base: old.updatedAt, ...old.edits }
+  for (const f of fieldsOf(old)) if (get(next, f) !== get(old, f)) edits[f] = at
+  const had = new Set(tagsOf(old)), has = new Set(tagsOf(next))
+  for (const tag of new Set([...had, ...has])) if (had.has(tag) !== has.has(tag)) edits[`tag:${tag}`] = at
+  return { ...next, updatedAt: at, edits }
+}
+
+/** Takes back the step from `before` to `done`, and leaves alone what was changed since. */
+export function revert<T extends Item>(before: T, done: T, now: T): T {
+  const change: Record<string, unknown> = {}
+  for (const f of [...fieldsOf(before), 'trashedAt']) if (get(before, f) !== get(done, f) && get(now, f) === get(done, f)) change[f] = get(before, f)
+  if ('tags' in before) {
+    const had = tagsOf(before), added = tagsOf(done).filter(x => !had.includes(x)), removed = had.filter(x => !tagsOf(done).includes(x))
+    if (added.length || removed.length) change.tags = [...new Set([...tagsOf(now).filter(x => !added.includes(x)), ...removed])]
+  }
+  return revise(now, change as Partial<T>)
+}
+
+const sameContent = (a: Item, b: Item) => [...fieldsOf(a), 'trashedAt'].every(f => get(a, f) === get(b, f))
+  && tagsOf(a).length === tagsOf(b).length && tagsOf(a).every(x => tagsOf(b).includes(x))
+
+/**
+  One record out of two copies: per field and per tag, the later change wins.
+  `separate` copies were saved on their own, so neither says anything about what the other one has: nothing is dropped.
+*/
+export function combine<T extends Item>(a: T, b: T, separate = false): T {
+  const ea = a.edits ?? {}, eb = b.edits ?? {}, baseA = ea.base ?? a.updatedAt, baseB = eb.base ?? b.updatedAt
+  const out: Record<string, unknown> = { ...a, updatedAt: Math.max(a.updatedAt, b.updatedAt) }, edits: Edits = {}
+  const stamp = (key: string, ...times: (number | undefined)[]) => { const known = times.filter(x => x !== undefined); if (known.length) edits[key] = Math.max(...known) }
+  for (const f of fieldsOf(a)) {
+    const x = get(a, f), y = get(b, f)
+    if (x === y) { stamp(f, ea[f], eb[f]); continue }
+    //a blank that nobody chose is no reason to drop what the other copy has
+    const blank = (v: unknown, at: number | undefined) => f !== 'parentId' && !v && (separate || at === undefined)
+    const atA = ea[f] ?? baseA, atB = eb[f] ?? baseB
+    if (separate && f === 'note' && x && y) {
+      const [one, two] = (a.id < b.id ? [x, y] : [y, x]) as [string, string]
+      out[f] = one.includes(two) ? one : two.includes(one) ? two : `${one}\n\n${two}`
+      stamp(f, ea[f], eb[f])
+    } else {
+      const first = blank(x, ea[f]) ? false : blank(y, eb[f]) ? true : atA !== atB ? atA > atB : String(x) > String(y)
+      out[f] = first ? x : y
+      stamp(f, first ? ea[f] : eb[f])
+    }
+  }
+  if ('url' in a && 'url' in b) {
+    const inA = new Set(a.tags), inB = new Set(b.tags), tags: string[] = []
+    const keys = new Set([...a.tags, ...b.tags, ...[...Object.keys(ea), ...Object.keys(eb)].filter(k => k.startsWith('tag:')).map(k => k.slice(4))])
+    for (const tag of keys) {
+      const k = `tag:${tag}`, x = inA.has(tag), y = inB.has(tag)
+      //only a removal that was really made counts, not a tag the other copy never had
+      const dropped = x !== y && !separate && (x ? (eb[k] ?? -1) > (ea[k] ?? baseA) : (ea[k] ?? -1) > (eb[k] ?? baseB))
+      if ((x || y) && !dropped) tags.push(tag)
+      stamp(k, ea[k], eb[k])
+    }
+    out.tags = tags
+    out.createdAt = Math.min(a.createdAt, b.createdAt)
+    out.trashedAt = a.updatedAt === b.updatedAt ? a.trashedAt && b.trashedAt && Math.min(a.trashedAt, b.trashedAt) : a.updatedAt > b.updatedAt ? a.trashedAt : b.trashedAt
+  }
+  delete out.edits
+  return { ...out, ...((a.edits || b.edits) && { edits: { base: Math.max(baseA, baseB), ...edits } }) } as T
+}
 
 export function urlKey(url: string): string {
   try {
@@ -38,9 +117,9 @@ export const isWeb = (url: unknown): url is string => typeof url === 'string' &&
 
 /**
   Works out what has to change locally to take in `incoming`. Nothing is written here.
-  - same id: the later edit wins, permanent deletes included
-  - same address under different ids (saved separately on two devices): becomes one record.
-    The smaller id is kept, so every device settles on the same one
+  - same id: the later edit of each field and tag wins. A permanent delete beats every earlier edit
+  - same address under different ids (saved separately on two devices): becomes one record with the tags and notes
+    of both. The smaller id is kept, so every device settles on the same one
   - `foreign` files (Raindrop.io, browsers) only ever add, they never overwrite
 */
 export function merge(local: Data, incoming: Data, foreign: boolean): Merge {
@@ -82,10 +161,13 @@ export function merge(local: Data, incoming: Data, foreign: boolean): Merge {
     if (!live<Collection>(c)) {
       if (c && c.updatedAt > (mine?.updatedAt ?? -1)) setCol(c)
       result = live<Collection>(cols.get(id)) ? id : null
-    } else if (live<Collection>(mine) && mine.updatedAt >= c.updatedAt) result = id
-    else {
+    } else if (live<Collection>(mine)) {
+      const both = combine(mine, { ...c, parentId: take(c.parentId) })
+      if (!sameContent(mine, both)) { setCol(both); byPath.set(pathKey(both.parentId, both.title), id) }
+      result = id
+    } else {
       const parentId = take(c.parentId)
-      const twin = live<Collection>(mine) ? undefined : byPath.get(pathKey(parentId, c.title))
+      const twin = byPath.get(pathKey(parentId, c.title))
       if (twin) result = unite(twin, c, parentId)
       else if (mine && mine.updatedAt >= c.updatedAt) result = null
       else {
@@ -107,32 +189,40 @@ export function merge(local: Data, incoming: Data, foreign: boolean): Merge {
   const byUrl = new Map<string, string>()
   for (const b of marks.values()) if (live<Bookmark>(b)) byUrl.set(urlKey(b.url), b.id)
 
+  const known = new Map(byUrl)
+
+  //deletes first: a record merged into another one must not be taken for a separate copy
   for (const b of incoming.bookmarks) {
     const mine = marks.get(b.id)
-    if (!live<Bookmark>(b)) {
-      if (b.updatedAt <= (mine?.updatedAt ?? -1)) { continue }
-      if (live<Bookmark>(mine)) { out.removed++; byUrl.delete(urlKey(mine.url)) }
-      set(b)
-      continue
-    }
-    if (mine && mine.updatedAt >= b.updatedAt) { out.same++; continue }
-    const next = { ...b, collectionId: take(b.collectionId) }
-    const key = urlKey(b.url), twinId = byUrl.get(key)
-    const twin = twinId && twinId !== b.id ? marks.get(twinId) : undefined
-    if (live<Bookmark>(twin)) {
-      if (foreign) { out.same++; continue }
-      const [keep, drop] = twin.id < b.id ? [twin.id, b.id] : [b.id, twin.id]
-      const newer = b.updatedAt > twin.updatedAt
-      set({ ...(newer ? next : twin), id: keep })
-      set(bury(drop, drop === b.id ? b.updatedAt : twin.updatedAt))
-      byUrl.set(key, keep)
-      newer ? out.updated++ : out.same++
-      continue
-    }
-    if (live<Bookmark>(mine)) { byUrl.delete(urlKey(mine.url)); out.updated++ } else out.added++
-    set(next)
-    byUrl.set(key, b.id)
+    if (live<Bookmark>(b) || (mine && (live<Bookmark>(mine) ? mine.updatedAt > b.updatedAt : mine.updatedAt >= b.updatedAt))) continue
+    if (live<Bookmark>(mine) && byUrl.get(urlKey(mine.url)) === b.id) byUrl.delete(urlKey(mine.url))
+    set(b)
   }
+  for (const b of incoming.bookmarks) {
+    const mine = marks.get(b.id)
+    if (!live<Bookmark>(b) || (mine && !live<Bookmark>(mine) && mine.updatedAt >= b.updatedAt)) continue
+    const theirs = { ...b, collectionId: take(b.collectionId) }, next = live<Bookmark>(mine) ? combine(mine, theirs) : theirs
+    const key = urlKey(next.url), twin = byUrl.get(key) === b.id ? undefined : marks.get(byUrl.get(key) ?? '')
+    if (live<Bookmark>(twin)) {
+      if (foreign && known.has(key)) continue
+      const both = combine(twin, next, true), [keep, drop] = foreign || twin.id < b.id ? [twin, next] : [next, twin]
+      if (keep !== twin || !sameContent(twin, both)) set({ ...both, id: keep.id })
+      if (!foreign) set(bury(drop.id, drop.updatedAt))
+      byUrl.set(key, keep.id)
+    } else if (!live<Bookmark>(mine) || !sameContent(mine, next)) {
+      set(next)
+      byUrl.set(key, b.id)
+    }
+    if (live<Bookmark>(mine) && urlKey(mine.url) !== key && byUrl.get(urlKey(mine.url)) === b.id) byUrl.delete(urlKey(mine.url))
+  }
+
+  const mineBefore = new Map(local.bookmarks.map(b => [b.id, b]))
+  for (const id of changed) {
+    const was = mineBefore.get(id), is = marks.get(id)
+    if (live<Bookmark>(is)) live<Bookmark>(was) || known.has(urlKey(is.url)) ? out.updated++ : out.added++
+    else if (live<Bookmark>(was) && !byUrl.has(urlKey(was.url))) out.removed++
+  }
+  out.same = Math.max(0, incoming.bookmarks.filter(b => live<Bookmark>(b)).length - out.added - out.updated)
 
   //nothing may point at a collection that is gone
   for (const b of marks.values()) {

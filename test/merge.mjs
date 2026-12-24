@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { buildSync } from 'esbuild'
 
 const load = file => import('data:text/javascript,' + encodeURIComponent(buildSync({ entryPoints: [file], bundle: true, format: 'esm', write: false }).outputFiles[0].text))
-const { merge, flatten, branch, matcher, bury } = await load('src/model.ts')
+const { merge, flatten, branch, matcher, bury, revise, revert } = await load('src/model.ts')
 const { parse, serialize } = await load('src/files.ts')
 const { arrange, groupKeys, sortMarks, cleanTag } = await load('src/tree.ts')
 const labels = { favorites: 'Favorites', unsorted: 'Unsorted', untagged: 'No tags', trash: 'Trash', today: 'Today', yesterday: 'Yesterday', week: 'Week', month: 'Month', locale: 'en' }
@@ -27,6 +27,74 @@ const tests = {
     const a = data([mark('1', 5, { title: 'new' })]), b = data([mark('1', 3, { title: 'old' })])
     assert.equal(apply(a, b).bookmarks[0].title, 'new')
     assert.equal(apply(b, a).bookmarks[0].title, 'new')
+  },
+  'different changes to one bookmark are all kept, whichever way the file travels'() {
+    const was = mark('1', 1, { tags: ['old', 'gone'] })
+    const a = data([revise(revise(was, { tags: ['old', 'work'] }), { title: 'Named on A' })]), b = data([revise(was, { note: 'from B', tags: ['old', 'gone', 'read'], favorite: true })])
+    for (const d of [apply(a, b), apply(b, a), apply(apply(a, b), b)]) {
+      const [m] = d.bookmarks
+      assert.deepEqual([m.title, m.note, m.favorite, [...m.tags].sort()], ['Named on A', 'from B', true, ['old', 'read', 'work']])
+    }
+  },
+  'removing a tag, clearing a note and leaving a folder reach the other device, and an old file does not undo them'() {
+    const was = mark('1', 1, { tags: ['a', 'b'], note: 'text', favorite: true, collectionId: 'c' }), old = data([was], [col('c', 'C')])
+    const now = data([revise(was, { tags: ['a'], note: '', favorite: false, collectionId: null })], old.collections)
+    for (const d of [apply(old, now), apply(now, old)]) {
+      const [m] = d.bookmarks
+      assert.deepEqual([m.tags, m.note, m.favorite, m.collectionId], [['a'], '', false, null])
+    }
+  },
+  'copies from before changes were tracked keep the tags and notes of both'() {
+    const [m] = apply(data([mark('1', 5, { tags: ['work'] })]), data([mark('1', 9, { note: 'later' })])).bookmarks
+    assert.deepEqual([m.tags, m.note], [['work'], 'later'])
+  },
+  'the same page saved twice keeps the tags and notes of both, once'() {
+    const url = 'https://p.test/', a = data([mark('a', 5, { url, tags: ['x'], note: 'one' })]), b = data([mark('b', 9, { url, tags: ['y'], note: 'two' })])
+    let x = apply(a, b), y = apply(b, a)
+    for (let i = 0; i < 2; i++) { x = apply(x, y); y = apply(y, x) }
+    for (const d of [x, y]) assert.deepEqual(alive(d).map(m => [m.id, [...m.tags].sort(), m.note]), [['a', ['x', 'y'], 'one\n\ntwo']])
+    //removed from the merged one: the file of the device that still has two must not bring it back
+    const less = apply(x, data([revise(alive(x)[0], { tags: ['x'], note: 'one' })]))
+    for (const d of [apply(less, b), apply(b, less)]) assert.deepEqual(alive(d).map(m => [m.id, m.tags, m.note]), [['a', ['x'], 'one']])
+    //the same page twice in one Raindrop.io file, in two collections
+    const r = apply(data([]), data([mark('q', 1, { url, tags: ['x'] }), mark('p', 1, { url, tags: ['y'] })]), true)
+    assert.deepEqual(r.bookmarks.map(m => m.tags), [['x', 'y']])
+  },
+  'a folder renamed on one device and moved on the other is both'() {
+    const c = col('c', 'C'), home = col('h', 'Home'), a = data([], [home, revise(c, { title: 'New' })]), b = data([], [home, revise(c, { parentId: 'h' })])
+    for (const d of [apply(a, b), apply(b, a)]) assert.deepEqual(d.collections.filter(x => x.id === 'c').map(x => [x.title, x.parentId]), [['New', 'h']])
+  },
+  'a clock that is ahead cannot swallow the next edit'() {
+    const ahead = mark('1', Date.now() + 1e9, { title: 'theirs' }), mine = revise(ahead, { title: 'mine' })
+    assert.equal(apply(data([ahead]), data([mine])).bookmarks[0].title, 'mine')
+  },
+  'undo takes back one step and nothing that came after it'() {
+    const was = mark('1', 1, { tags: ['a'], collectionId: 'c' }), done = revise(was, { collectionId: null, tags: ['b'] }), now = revise(done, { title: 'later', tags: ['b', 'new'] })
+    const r = revert(was, done, now)
+    assert.deepEqual([r.collectionId, r.title, [...r.tags].sort()], ['c', 'later', ['a', 'new']])
+  },
+  'random edits on three devices always end up the same'() {
+    let seed = 7
+    const rnd = n => (seed = (seed * 48271) % 2147483647) % n, content = d => JSON.stringify(alive(d).map(b => [b.id, b.url, b.title, b.note, b.favorite, b.collectionId, !!b.trashedAt, [...b.tags].sort()]).sort())
+    for (let round = 0; round < 300; round++) {
+      const start = data([0, 1, 2].map(i => mark(`s${i}`, 1, { tags: ['t0'] })), [col('c0', 'C0'), col('c1', 'C1')]), kept = new Set()
+      const devices = [0, 1, 2].map(n => {
+        let list = [...start.bookmarks]
+        for (let i = 0; i < 4; i++) {
+          const at = rnd(list.length), b = list[at]
+          if (b.purged) continue
+          list[at] = [() => revise(b, { title: `T${rnd(99)}` }), () => { const tag = `n${n}${i}`; kept.add(tag); return revise(b, { tags: [...b.tags, tag] }) }, () => revise(b, { tags: b.tags.filter(x => x !== 't0') }),
+            () => revise(b, { collectionId: `c${rnd(2)}` }), () => revise(b, { note: rnd(2) ? `note${rnd(9)}` : '' }), () => revise(b, { favorite: !b.favorite })][rnd(6)]()
+        }
+        if (rnd(2)) { list.push(mark(`x${n}`, 2, { url: 'https://twin.test/', tags: [`twin${n}`] })); kept.add(`twin${n}`) }
+        return data(list, start.collections)
+      })
+      for (let i = 0; i < 3; i++) for (const [to, from] of [[0, 1], [1, 2], [2, 0], [0, 2], [1, 0], [2, 1]]) devices[to] = apply(devices[to], devices[from])
+      assert.equal(content(devices[1]), content(devices[0]), `round ${round}`)
+      assert.equal(content(devices[2]), content(devices[0]), `round ${round}`)
+      const tags = new Set(alive(devices[0]).flatMap(b => b.tags))
+      for (const tag of kept) assert.ok(tags.has(tag), `round ${round} lost ${tag}`)
+    }
   },
   'an old file cannot bring back a permanent delete, a later edit can'() {
     const gone = data([bury('1', 5)])

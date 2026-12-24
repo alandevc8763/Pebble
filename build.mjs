@@ -2,7 +2,8 @@ import { build, context } from 'esbuild'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 
 const test = process.argv.includes('--test')
-const outdir = test ? 'dist-test' : 'dist'
+//not `dist`: up to 0.6.0 that folder decided the extension's id, and replacing it there would hide existing bookmarks
+const outdir = test ? 'dist-test' : 'extension'
 
 await rm(outdir, { recursive: true, force: true })
 await mkdir(outdir, { recursive: true })

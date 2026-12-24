@@ -1,5 +1,11 @@
 {
   "description": {
     "message": "A bookmark side panel that lives entirely on this device"
+  },
+  "savePage": {
+    "message": "Save page to Pebble"
+  },
+  "saveLink": {
+    "message": "Save link to Pebble"
   }
 }

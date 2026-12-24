@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { backup, chooseFolder, inTab, openInTab, resume, stopBackup } from './backup'
 import { choice, choose, locale, names, t } from './i18n'
-import { branch, isWeb, urlKey } from './model'
+import { branch, isWeb } from './model'
 import {
-  addTags, autoCovers, chooseCover, clearSelection, fillCover, pageKey, picture, current, folderName, folderPath, fresh, removeCover, setAutoCovers, edit, exportFile, folderRows, folders, importFile, lastExport, readFile, removeFolder, removeTag, renameTag, saveFolder,
-  selection, suggest, trash, visit, type Preview
+  addTags, autoCovers, chooseCover, clearSelection, fillCover, pageMark, picture, current, folderName, folderPath, fresh, removeCover, setAutoCovers, edit, exportFile, folderRows, folders, importFile, lastExport, readFile, removeFolder, removeTag, renameTag, saveFolder,
+  selection, suggest, targetFolder, trash, visit, type Preview
 } from './store'
 import { cleanTag, host } from './tree'
 import { CoverImage, Danger, Icon, IconButton, Sheet, SiteIcon, TagInput, withTyped } from './ui'
@@ -163,7 +163,7 @@ export function BookmarkSheet({ onClose }: Close) {
   return (
     <Sheet label={t(justSaved ? 'savedNow' : 'editBookmark')} saved={justSaved} onClose={finish} actions={<>
       <IconButton name="star" label={t(b.favorite ? 'unfavorite' : 'favorite')} on={b.favorite} onClick={() => edit(b, { favorite: !b.favorite })} />
-      {pageKey.value !== urlKey(b.url) && <IconButton name="external" label={t('openPage')} onClick={() => visit(b)} />}
+      {pageMark.value?.id !== b.id && <IconButton name="external" label={t('openPage')} onClick={() => visit(b)} />}
     </>}>
       <form class="editor" noValidate ref={form} onSubmit={e => { e.preventDefault(); finish() }}>
         <div class="scroll">
@@ -182,7 +182,7 @@ export function BookmarkSheet({ onClose }: Close) {
               if (file) void chooseCover(b, file)
               input.value = ''
             }} /></label>
-            {autoCovers.value && pageKey.value === urlKey(b.url) && <button type="button" onClick={act(() => void fillCover(true))}>{t('photograph')}</button>}
+            {autoCovers.value && pageMark.value?.id === b.id && <button type="button" onClick={act(() => void fillCover(true))}>{t('photograph')}</button>}
             {cover && <button type="button" onClick={act(() => void removeCover(b))}>{t('removePicture')}</button>}
           </div>
           <div class="grid">
@@ -236,6 +236,23 @@ function BackupSection() {
   </section>
 }
 
+function QuickSaveSection() {
+  const [key, setKey] = useState<string>()
+  useEffect(() => {
+    //the shortcut can be changed in another tab while this is open
+    const read = () => void chrome.commands.getAll().then(all => setKey(all.find(c => c.name === 'save-page')?.shortcut ?? ''))
+    read()
+    addEventListener('focus', read)
+    return () => removeEventListener('focus', read)
+  }, [])
+  return <section>
+    <h2>{t('quickSave')}</h2>
+    <p>{t('quickSaveNote', folderName(targetFolder.value))}</p>
+    {key !== undefined && <p>{key ? <>{t('shortcut')} <kbd>{key}</kbd></> : t('noShortcut')}</p>}
+    <button class="link" onClick={() => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}>{t('changeShortcut')}</button>
+  </section>
+}
+
 export function SettingsSheet({ onClose }: Close) {
   const [preview, setPreview] = useState<Preview | string>(), [withCovers, setWithCovers] = useState(true)
   const p = typeof preview === 'object' ? preview : undefined, r = p?.result
@@ -245,6 +262,7 @@ export function SettingsSheet({ onClose }: Close) {
     <Sheet label={t('settings')} onClose={onClose}>
       <div class="fields">
         <BackupSection />
+        <QuickSaveSection />
         <section>
           <h2>{t('export')}</h2>
           <p>{t('exportNote')}</p>

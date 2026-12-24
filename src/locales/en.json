@@ -148,5 +148,15 @@
   "openInTab": "Try in a tab, where Chrome can ask for permission",
   "backupHint": "Your bookmarks exist only in this browser.",
   "setUp": "Set up backup",
-  "dismiss": "Dismiss"
+  "dismiss": "Dismiss",
+  "menuPage": "Save page to Pebble",
+  "menuLink": "Save link to Pebble",
+  "best": "Best matches",
+  "near": "No exact match. Showing similar results.",
+  "savedTo": "Saved to $1",
+  "quickSave": "Save without opening Pebble",
+  "quickSaveNote": "Right-click a page or a link, or press the shortcut. It goes to the folder chosen at the bottom of the panel: $1.",
+  "shortcut": "Shortcut for the current page:",
+  "noShortcut": "No shortcut is set.",
+  "changeShortcut": "Change shortcuts in Chrome"
 }

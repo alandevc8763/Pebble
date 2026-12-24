@@ -42,6 +42,7 @@ async function write(): Promise<void> {
       await out.close()
       if ((await file.getFile()).size !== body.size) throw new Error('incomplete')
       if (localStorage.getItem('unsaved') === token) localStorage.removeItem('unsaved')
+      await db.remember('unsaved', undefined)
       state.value = 'on'
       at.value = Date.now()
       localStorage.setItem('backedUp', String(at.value))
@@ -83,7 +84,7 @@ export async function startBackup(content: () => string | undefined) {
     else if (folder.value) { state.value = 'on'; at.value = Number(localStorage.getItem('backedUp')) || 0 }
   }
   await recall()
-  if (state.value === 'on' && localStorage.getItem('unsaved')) await write()
+  if (state.value === 'on' && (localStorage.getItem('unsaved') || await db.recall('unsaved'))) await write()
 }
 
 /** False when no folder was chosen, or Chrome didn't get to ask for access. */

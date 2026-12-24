@@ -265,3 +265,11 @@ footer[data-picking=true] .plain { width: 36px; padding: 0 }
 .fields .folder { display: flex; align-items: center; gap: 7px; color: var(--ink) }
 .folder strong { overflow-wrap: anywhere }
 .fields section .pair { flex-wrap: wrap }
+
+/* Search and quick save */
+.near { flex: none; margin: 0; padding: 8px 14px 2px; color: var(--soft); font-size: 12px }
+header:has(#search:focus) ~ main .item[data-enter=true] { background: var(--tint) }
+header:has(#search:focus) ~ main .item[data-enter=true]:not(:hover)::after { content: '↵'; position: absolute; inset-inline-end: 12px; top: 50%; translate: 0 -50%; color: var(--accent); font-weight: 600; pointer-events: none }
+header:has(#search:focus) ~ main .item[data-enter=true]:not(.card, :hover) > a { padding-inline-end: 34px }
+header:has(#search:focus) ~ main .card[data-enter=true]:not(:hover)::after { top: 14px; padding: 0 6px; border-radius: 6px; background: var(--raise) }
+kbd { padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); color: var(--ink); font: inherit; font-weight: 600 }

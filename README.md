@@ -22,9 +22,10 @@
 - **Quick to tidy**: drag bookmarks and folders, select several to move or tag, and undo any of it
 - **Backs itself up**: writes a daily copy to a folder you choose, such as one in iCloud or Google Drive
 - **Save first, adjust after**: one click saves the page and opens it, ready to rename, file, tag or delete. Changes keep themselves
+- **Saves without the panel**: right-click a page or link, or press `Alt+Shift+S`
 - **Good guesses**: suggests the folders and tags you already use for that site
 - **Knows the page you're on**: the bottom bar shows whether it's saved and where
-- **Search as you type**: titles, addresses, notes, folders, and tags such as `#design`
+- **Search as you type**: titles, addresses, notes, folders, and tags such as `#design`. The best matches come first, `Enter` opens the top one, and small typos are forgiven
 - **Other devices through a file**: export, import, and Pebble merges the two libraries
 - **Moves in from elsewhere**: imports HTML and CSV from Raindrop.io, and HTML from browsers
 - **Two languages**: English and Traditional Chinese, with light and dark appearance
@@ -111,6 +112,21 @@ Press **Save** and the page is stored at once, then opens in a panel where you c
 - `/` searches, `↓` moves into the list. There, `←` `→` close and open, `Enter` opens, `Space` selects, `E` edits and `Delete` moves to Trash
 - `Ctrl+Z` (`⌘Z` on a Mac) takes back the last change that offered **Undo**, even after the message is gone. It only remembers one step, until the panel closes, and leaves later edits alone
 
+### Quick save
+
+Right-click a page or a link and choose **Save page to Pebble** or **Save link to Pebble**, or press `Alt+Shift+S` (`⌥⇧S` on a Mac). A ✓ on the toolbar icon confirms it. If the panel is open, it offers **Edit** as well. Bookmarks go to the folder chosen at the bottom of the panel. Settings shows the shortcut and links to where Chrome lets you change it.
+
+Chrome doesn't tell Pebble the text of a link, so a saved link shows its address until you open that page with the panel open.
+
+Pebble recognises a page you already saved even if the address differs in `http` or `https`, `www.`, tracking such as `utm_source`, or a place within the page such as `#section`. Tracking is removed from the addresses of new bookmarks.
+
+### Search
+
+- When more than three bookmarks match, the five best are listed above the tree. A match in the title counts most, then the site and tags, then folders, notes and the rest of the address
+- `Enter` opens the bookmark marked with ↵
+- When nothing matches exactly, Pebble shows similar results: one typo in words of 4 to 7 letters, two in longer ones
+- When the panel has just opened, start typing to search
+
 ### Automatic backup
 
 Choose a folder in **Settings → Automatic backup**. Chrome doesn't accept Documents or Downloads itself, so make a folder inside. After that:
@@ -154,6 +170,7 @@ src/
   tree.ts         Grouping by folder, tag, site or date, and sorting. Pure functions
   covers.ts       Takes and scales cover pictures
   backup.ts       Automatic copies in a folder the user picked
+  search.ts       Ranks matches and forgives typos. Pure functions
   files.ts        Export format, and the Pebble, HTML and CSV readers
   db.ts           IndexedDB. One change is one transaction
   store.ts        State, and every action the interface can take
@@ -163,7 +180,7 @@ src/
   sheets.tsx      Editing, folder picker, settings
   ui.tsx          Small shared parts
   virtual.tsx     Works out which rows are visible, so only those are drawn
-  background.ts   Opens the panel from the toolbar icon
+  background.ts   Opens the panel, and saves from the menu and shortcut
   locales/        en.json, zh-TW.json
 static/           Manifest, HTML, CSS, icons
 test/             Merge tests, and browser tests that act as two devices

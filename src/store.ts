@@ -3,8 +3,9 @@ import { changed, startBackup } from './backup'
 import { askPermission, dropPermission, fromFile, permitted, photograph, type Cover } from './covers'
 import * as db from './db'
 import { FileError, parse, serialize, type Parsed } from './files'
-import { locale, t } from './i18n'
-import { after, branch, bury, flatten, isWeb, live, matcher, merge, revert, revise, urlKey, type Bookmark, type Collection, type Data, type Merge, type Tombstone } from './model'
+import { choice, locale, t } from './i18n'
+import { after, branch, bury, findPage, flatten, isWeb, live, matcher, merge, pageId, placed, revert, revise, urlKey, type Bookmark, type Collection, type Data, type Merge, type Tombstone } from './model'
+import { nearly, rank } from './search'
 import { arrange, cleanTag, groupKeys, host, opensByDefault, sortMarks, type Arrange, type By, type GroupRow, type Sort } from './tree'
 
 interface Toast { text: string; action?: { label: string; run: () => void } }
@@ -70,13 +71,26 @@ export const allTags = computed(() => {
 })
 
 const sorted = computed(() => sortMarks(bookmarks.value, view.value.sort))
+/** What the search finds: exact matches, or if there are none, near ones. */
+export const found = computed(() => {
+  const q = query.value.trim(), where = (b: Bookmark) => b.collectionId ? paths.value.get(b.collectionId) ?? '' : ''
+  if (!q) return undefined
+  let marks = sorted.value.filter(matcher(q, where))
+  const near = !marks.length
+  if (near) marks = sorted.value.filter(b => !b.trashedAt).filter(nearly(q, where))
+  return { marks, near: near && marks.length > 0, best: rank(marks.filter(b => !b.trashedAt), q, where, 5) }
+})
+/** The bookmark Enter opens. */
+export const top = computed(() => found.value?.best[0])
+
 const layout = computed<Arrange>(() => {
-  const q = query.value.trim(), match = q ? matcher(q, b => b.collectionId ? paths.value.get(b.collectionId) ?? '' : '') : undefined
+  const hit = found.value, q = !!hit
   return {
-    marks: match ? sorted.value.filter(match) : sorted.value, folders: folders.value, by: view.value.by, sort: view.value.sort, now: Date.now(), searching: !!q, itemsFirst: view.value.rows === 'cards',
+    //with only a few matches, the best one is easy to see where it is
+    marks: hit ? hit.marks : sorted.value, best: hit && hit.marks.length > 3 ? hit.best : undefined, folders: folders.value, by: view.value.by, sort: view.value.sort, now: Date.now(), searching: q, itemsFirst: view.value.rows === 'cards',
     flipped: q ? searchFlipped.value : flipped.value,
     labels: {
-      favorites: t('favorites'), unsorted: t('unsorted'), untagged: t('untagged'), trash: t('trash'),
+      best: t('best'), favorites: t('favorites'), unsorted: t('unsorted'), untagged: t('untagged'), trash: t('trash'),
       today: t('today'), yesterday: t('yesterday'), week: t('week'), month: t('month'), locale: locale.value
     }
   }
@@ -95,7 +109,9 @@ export function foldAll(open: boolean) {
 }
 
 export const target = signal<string | null>(localStorage.getItem('target') || null)
-export const setTarget = (id: string | null) => { target.value = id; localStorage.setItem('target', id ?? '') }
+export const setTarget = (id: string | null) => { target.value = id; localStorage.setItem('target', id ?? ''); keepTarget() }
+//saving without the panel happens in the worker, which can't read localStorage
+const keepTarget = () => void db.remember('target', target.peek() || undefined).catch(() => {})
 export const targetFolder = computed(() => target.value && folderTitles.value.has(target.value) ? target.value : null)
 
 /** A row the list should scroll to. */
@@ -125,7 +141,15 @@ export function notify(text: string, action?: Toast['action']) {
 
 //panels in other windows hold the same data in memory
 const others = new BroadcastChannel('pebble')
-others.onmessage = ({ data }: MessageEvent<Data & { covers: Cover[] }>) => { apply(data); showCovers(data.covers) }
+others.onmessage = ({ data }: MessageEvent<Data & { covers: Cover[]; saved?: string }>) => {
+  apply(data)
+  showCovers(data.covers)
+  if (!data.saved) return
+  //saved by the right-click menu or the shortcut, which leave the backup and the message to the panel
+  if (data.bookmarks.length) changed()
+  const b = marks.value.get(data.saved)
+  if (live<Bookmark>(b)) notify(t(data.bookmarks.length ? 'savedTo' : 'savedIn', folderName(b.collectionId)), { label: t('edit'), run: () => { toast.value = undefined; openEditor(b) } })
+}
 
 function apply(changes: Data) {
   batch(() => {
@@ -216,7 +240,7 @@ export async function fillCover(replace = false): Promise<void> {
   if (!autoCovers.value || !b) return
   const key = urlKey(b.url)
   if (!replace && (await db.covers([key]))[0]) return
-  const data = await photograph(url => urlKey(url) === key).catch(() => undefined)
+  const data = await photograph(url => pageId(url) === pageId(b.url)).catch(() => undefined)
   if (data) await setCover(b.url, data)
   else if (replace) notify(t('noPhoto'))
 }
@@ -302,9 +326,10 @@ effect(() => {
 
 export const editing = signal<Bookmark | undefined>(undefined)
 export const page = signal<{ url: string; title: string } | undefined>(undefined)
-const byUrl = computed(() => new Map(bookmarks.value.filter(b => !b.trashedAt).map(b => [urlKey(b.url), b])))
-export const pageKey = computed(() => page.value && urlKey(page.value.url))
-export const pageMark = computed(() => pageKey.value ? byUrl.value.get(pageKey.value) : undefined)
+export const pageMark = computed(() => {
+  const b = page.value && findPage(bookmarks.value, page.value.url)
+  return b && !b.trashedAt ? b : undefined
+})
 
 /** The open bookmark as it is now, or nothing once it is deleted here or in another window. */
 export const current = computed(() => {
@@ -332,16 +357,13 @@ export function suggest(b: Bookmark): { folders: string[]; tags: string[] } {
 async function readPage() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   page.value = isWeb(tab?.url) ? { url: tab.url, title: tab.title || tab.url } : undefined
+  //a link saved from the menu has no title until its page is opened
+  const b = pageMark.value
+  if (b && b.title === b.url && !editing.value && tab?.title && tab.status !== 'loading' && !b.url.includes(tab.title)) void edit(b, { title: tab.title })
 }
 
 export async function add(url: string, title: string, to: { folder?: string | null; tag?: string }): Promise<Bookmark | undefined> {
-  const key = urlKey(url), found = bookmarks.value.find(b => urlKey(b.url) === key), now = Date.now()
-  const b: Bookmark = found ?? { id: crypto.randomUUID(), url, title, note: '', tags: [], collectionId: null, favorite: false, createdAt: now, updatedAt: now, trashedAt: null }
-  const set = {
-    collectionId: to.folder !== undefined ? to.folder : b.collectionId,
-    tags: to.tag && !b.tags.includes(to.tag) ? [...b.tags, to.tag] : b.tags, trashedAt: null
-  }
-  const saved = found ? revise(found, set) : { ...b, ...set }
+  const saved = placed(findPage(bookmarks.value, url), url, title, to)
   return await commit({ bookmarks: [saved] }) ? saved : undefined
 }
 export async function savePage() {
@@ -456,6 +478,12 @@ export function start() {
     return status.value === 'ready' && (all.bookmarks.length || all.collections.length) ? serialize(all) : undefined
   }))
   void navigator.storage?.persist?.()
+  keepTarget()
+  //the menu starts out in the system language
+  effect(() => {
+    choice.value
+    for (const [id, title] of [['save-page', t('menuPage')], ['save-link', t('menuLink')]] as const) chrome.contextMenus.update(id, { title }, () => void chrome.runtime.lastError)
+  })
   void readAuto()
   chrome.permissions.onRemoved.addListener(readAuto)
   let settle: ReturnType<typeof setTimeout>

@@ -148,5 +148,15 @@
   "openInTab": "改在分頁中設定，Chrome 才能詢問權限",
   "backupHint": "書籤只存在這個瀏覽器裡。",
   "setUp": "設定備份",
-  "dismiss": "不再顯示"
+  "dismiss": "不再顯示",
+  "menuPage": "儲存頁面到 Pebble",
+  "menuLink": "儲存連結到 Pebble",
+  "best": "最相關",
+  "near": "沒有完全相符的書籤，以下是相近的結果。",
+  "savedTo": "已存到「$1」",
+  "quickSave": "不開側邊欄直接儲存",
+  "quickSaveNote": "在網頁或連結上按右鍵，或按快捷鍵。會存到側邊欄底部選的資料夾：$1。",
+  "shortcut": "儲存目前頁面：",
+  "noShortcut": "尚未設定快捷鍵。",
+  "changeShortcut": "到 Chrome 更改快捷鍵"
 }

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { buildSync } from 'esbuild'
 
 const load = file => import('data:text/javascript,' + encodeURIComponent(buildSync({ entryPoints: [file], bundle: true, format: 'esm', write: false }).outputFiles[0].text))
-const { merge, flatten, branch, matcher, bury, revise, revert } = await load('src/model.ts')
+const { merge, flatten, branch, matcher, bury, revise, revert, pageId, cleanUrl, findPage } = await load('src/model.ts')
 const { parse, serialize } = await load('src/files.ts')
 const { arrange, groupKeys, sortMarks, cleanTag } = await load('src/tree.ts')
-const labels = { favorites: 'Favorites', unsorted: 'Unsorted', untagged: 'No tags', trash: 'Trash', today: 'Today', yesterday: 'Yesterday', week: 'Week', month: 'Month', locale: 'en' }
+const { rank, typos, nearly } = await load('src/search.ts')
+const labels = { best: 'Best', favorites: 'Favorites', unsorted: 'Unsorted', untagged: 'No tags', trash: 'Trash', today: 'Today', yesterday: 'Yesterday', week: 'Week', month: 'Month', locale: 'en' }
 const setup = (marks, folders, by, more) => ({ marks, folders, by, sort: 'newest', labels, now: +new Date(2026, 5, 15, 12), searching: false, flipped: new Set(), ...more })
 //everything open, one line per row: `title count` for groups, `title` for bookmarks, indented by depth
 function outline(a) {
@@ -172,6 +173,31 @@ const tests = {
     assert.equal(outline(setup(marks, [], 'dates', { sort: 'oldest' }))[0], '2024 1')
     assert.deepEqual(arrange(setup(marks, [], 'sites')).map(r => [r.title, r.count]), [['x.test', 4], ['y.test', 1]])
     assert.deepEqual(sortMarks([mark('b10', 1), mark('B2', 1)], 'title').map(b => b.title), ['B2', 'b10'])
+  },
+  'the same page is recognised through tracking, https, www and anchors, and other pages are not'() {
+    const same = ['http://a.test/x', 'https://www.a.test/x/', 'https://a.test/x?utm_source=fb&fbclid=1', 'https://a.test/x#part-2', 'https://a.test/x#:~:text=hello,world']
+    for (const u of same) assert.equal(pageId(u), pageId('https://a.test/x'), u)
+    for (const u of ['https://a.test/y', 'https://b.a.test/x', 'https://a.test/x?id=1', 'https://a.test/x#/inbox', 'https://a.test/x#id=5', 'https://a.test:81/x']) assert.notEqual(pageId(u), pageId('https://a.test/x'), u)
+    assert.equal(cleanUrl('https://a.test/x?q=a%20b+c&utm_source=x&empty=#top'), 'https://a.test/x?q=a%20b+c&empty=#top')
+    assert.equal(cleanUrl('https://a.test/?gclid=1'), 'https://a.test/')
+    assert.equal(cleanUrl('https://a.test/x?'), 'https://a.test/x?')
+    const part = mark('p', 1, { url: 'https://a.test/x#part' }), whole = mark('w', 1, { url: 'https://a.test/x' }), gone = mark('g', 1, { url: 'https://a.test/x#gone', trashedAt: 5 })
+    assert.deepEqual(['https://a.test/x#part', 'https://a.test/x', 'https://a.test/x#gone'].map(u => findPage([gone, part, whole], u).id), ['p', 'w', 'p'])
+    //two saved on purpose are never merged into one
+    assert.equal(alive(apply(data([whole]), data([part]))).length, 2)
+  },
+  'the best match comes first'() {
+    const m = (id, title, more) => mark(id, 1, { title, url: `https://${id}.test/`, ...more })
+    const list = [m('note', 'Other', { note: 'react' }), m('inside', 'Preact guide'), m('word', 'Learn React'), m('start', 'React docs'), m('exact', 'React'), m('tag', 'Hooks', { tags: ['dev/react'] }), m('中', '前端設計筆記')]
+    const order = q => rank(list.filter(matcher(q)), q, () => '', 9).map(b => b.id)
+    assert.deepEqual(order('react'), ['exact', 'start', 'word', 'tag', 'inside', 'note'])
+    assert.deepEqual(order('#react')[0], 'tag')
+    assert.deepEqual(order('設計'), ['中'])
+  },
+  'typos are forgiven in longer words only'() {
+    assert.deepEqual([typos('raect', 'react', 2), typos('react', 'react', 2), typos('javascrpt', 'javascript', 2), typos('abcd', 'wxyz', 2)], [1, 0, 1, 3])
+    const list = [mark('1', 1, { title: 'JavaScript reference' }), mark('2', 1, { title: 'CSS tricks' })], find = q => list.filter(nearly(q, () => '')).map(b => b.id)
+    assert.deepEqual([find('javasript'), find('refrence javscr'), find('tirkcs'), find('cxs'), find('zzzzzz')], [['1'], ['1'], [], [], []])
   },
   'search looks at tag levels and folder names'() {
     const m = mark('1', 1, { title: 'Hello World', tags: ['設計/字體'] })

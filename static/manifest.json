@@ -27,10 +27,17 @@
       "suggested_key": {
         "default": "Ctrl+Period"
       }
+    },
+    "save-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "__MSG_savePage__"
     }
   },
   "permissions": [
     "sidePanel",
+    "contextMenus",
     "tabs",
     "favicon",
     "unlimitedStorage"

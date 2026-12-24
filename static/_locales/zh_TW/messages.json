@@ -1,5 +1,11 @@
 {
   "description": {
     "message": "完全存在本機的書籤側邊欄"
+  },
+  "savePage": {
+    "message": "儲存頁面到 Pebble"
+  },
+  "saveLink": {
+    "message": "儲存連結到 Pebble"
   }
 }

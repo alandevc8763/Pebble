@@ -6,8 +6,8 @@ import { t } from './i18n'
 import { Outline, type Edit } from './outline'
 import { AddTagsSheet, BookmarkSheet, FolderPicker, FolderSheet, SettingsSheet, TagSheet } from './sheets'
 import {
-  autoCovers, clearSelection, editing, foldAll, folderName, load, move, notify, openEditor, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
-  targetFolder, toast, total, trash, tree, undo, view, type View
+  autoCovers, clearSelection, editing, foldAll, folderName, found, load, move, notify, openEditor, page, pageMark, query, reveal, savePage, selection, setTarget, setView, start, status,
+  targetFolder, toast, top, total, trash, tree, undo, view, visit, type View
 } from './store'
 import { Icon, IconButton } from './ui'
 
@@ -37,7 +37,7 @@ function Main({ onSettings, onEdit }: { onSettings: () => void; onEdit: (e: Edit
     {status.value === 'slow' && <p class="empty" role="status">{t('slow')}</p>}
     <div class="skeleton" aria-label={t('loading')}>{Array.from({ length: 7 }, (_, i) => <div key={i}><i /><b style={{ width: `${70 - (i * 17) % 40}%` }} /></div>)}</div>
   </>
-  if (tree.value.length && !(view.value.by === 'tags' && !query.value.trim() && !tree.value.some(r => r.kind === 'group' && r.type === 'tag'))) return <Outline onEdit={onEdit} />
+  if (tree.value.length && !(view.value.by === 'tags' && !query.value.trim() && !tree.value.some(r => r.kind === 'group' && r.type === 'tag'))) return <>{found.value?.near && <p class="near" role="status">{t('near')}</p>}<Outline onEdit={onEdit} /></>
   if (query.value.trim()) return <p class="empty">{t('noResults')}</p>
   if (total.value) return <><p class="empty">{t(view.value.by === 'tags' ? 'noTagsYet' : 'empty')}</p>{tree.value.length > 0 && <Outline onEdit={onEdit} />}</>
   return <div class="empty"><p>{t('empty')}</p><p>{t('start')}</p><button class="plain" onClick={onSettings}>{t('files')}</button></div>
@@ -81,8 +81,10 @@ function App() {
         e.preventDefault()
         return undo()
       }
-      if (e.key !== '/' || (e.target as Element).matches('input, textarea, select') || document.querySelector('.sheet')) return
-      e.preventDefault()
+      //with nothing focused, as when the panel has just opened, typing searches right away
+      const typing = e.target === document.body && e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey
+      if ((e.key !== '/' && !typing) || (e.target as Element).matches('input, textarea, select') || document.querySelector('.sheet')) return
+      if (e.key === '/') e.preventDefault()
       document.getElementById('search')?.focus()
     }
     addEventListener('keydown', onKey)
@@ -100,6 +102,7 @@ function App() {
               onKeyDown={e => {
                 if (e.isComposing) return
                 if (e.key === 'Escape') query.value = ''
+                if (e.key === 'Enter' && top.value) { e.preventDefault(); void visit(top.value) }
                 if (e.key === 'ArrowDown') { e.preventDefault(); document.getElementById('outline')?.focus() }
               }} />
             {query.value && <IconButton name="close" label={t('clear')} onClick={() => { query.value = '' }} />}

@@ -3,7 +3,7 @@ import { flatten } from './model'
 
 export type By = 'folders' | 'tags' | 'sites' | 'dates'
 export type Sort = 'newest' | 'oldest' | 'title' | 'site'
-export type GroupType = 'folder' | 'tag' | 'site' | 'date' | 'favorites' | 'unsorted' | 'untagged' | 'trash'
+export type GroupType = 'best' | 'folder' | 'tag' | 'site' | 'date' | 'favorites' | 'unsorted' | 'untagged' | 'trash'
 
 interface Node { key: string; type: GroupType; id: string; title: string; kids: Node[]; items: Bookmark[]; count: number }
 
@@ -12,7 +12,7 @@ export interface ItemRow { kind: 'item'; key: string; b: Bookmark; depth: number
 export interface EmptyRow { kind: 'empty'; key: string; depth: number; parent: number }
 export type TreeRow = GroupRow | ItemRow | EmptyRow
 
-export interface Labels { favorites: string; unsorted: string; untagged: string; trash: string; today: string; yesterday: string; week: string; month: string; locale: string }
+export interface Labels { best: string; favorites: string; unsorted: string; untagged: string; trash: string; today: string; yesterday: string; week: string; month: string; locale: string }
 
 export const host = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 /** `design / type` and `#design/type` are the same tag. The slash makes the levels. */
@@ -118,6 +118,8 @@ function byDate(marks: Bookmark[], now: number, oldestFirst: boolean, l: Labels)
 }
 
 export interface Arrange {
+  /** the likeliest matches of a search, shown above the tree */
+  best?: Bookmark[]
   marks: Bookmark[]; folders: Collection[]; by: By; sort: Sort; labels: Labels; now: number
   searching: boolean
   /** Bookmarks above nested groups. Cards aren't indented, so they must directly follow their own heading. */
@@ -130,9 +132,10 @@ export interface Arrange {
 export const opensByDefault = (type: GroupType, id: string, searching: boolean): boolean =>
   searching ? type !== 'trash' : type === 'unsorted' || type === 'untagged' || (type === 'date' && !/^\d+$/.test(id))
 
-export function arrange({ marks, folders, by, sort, labels, now, searching, itemsFirst, flipped }: Arrange): TreeRow[] {
+export function arrange({ best, marks, folders, by, sort, labels, now, searching, itemsFirst, flipped }: Arrange): TreeRow[] {
   const top = by === 'folders' ? byFolder(marks, folders, !searching, labels)
     : by === 'tags' ? byTag(marks, labels) : by === 'sites' ? bySite(marks) : byDate(marks, now, sort === 'oldest', labels)
+  if (best?.length) top.unshift({ ...node('best', '', labels.best), items: best, count: best.length })
   const rows: TreeRow[] = []
   const emit = (n: Node, depth: number, parent: number) => {
     const open = opensByDefault(n.type, n.id, searching) !== flipped.has(n.key), me = rows.length

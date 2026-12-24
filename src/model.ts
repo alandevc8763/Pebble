@@ -113,6 +113,53 @@ export function urlKey(url: string): string {
     return u.search || u.hash ? u.href : u.href.replace(/\/+$/, '')
   } catch { return url }
 }
+/* Added to links to follow people around. They never change what a page shows. */
+const TRACKING = /^(utm_\w+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|ttclid|twclid|igshid|mc_cid|mc_eid|_hsenc|_hsmi|mkt_tok)$/i
+/** The address without tracking. Everything else stays exactly as it was. */
+export function cleanUrl(url: string): string {
+  const [, start = url, search = '', hash = ''] = /^([^?#]*)(?:\?([^#]*))?(#.*)?$/.exec(url) ?? []
+  const kept = search.split('&').filter(x => !TRACKING.test(x.split('=')[0]!)).join('&')
+  return kept === search ? url : start + (kept && `?${kept}`) + hash
+}
+
+/**
+  The same for addresses that lead to the same page: ignores http or https, `www.`, tracking and a place within the page.
+  Only for finding a bookmark. Merging compares with `urlKey`, so it never joins two that were saved on purpose.
+*/
+export function pageId(url: string): string {
+  try {
+    const u = new URL(cleanUrl(url))
+    //`#/inbox` and `#id=5` are pages of their own in many web apps
+    const hash = /^#(:~:.*|[^/=?!&]*)$/.test(u.hash) ? '' : u.hash
+    return u.host.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search + hash
+  } catch { return url }
+}
+
+const pageKeys = new WeakMap<Bookmark, [exact: string, similar: string]>()
+/** The bookmark for a page. An exact address beats a similar one, and a kept bookmark beats one in the trash. */
+export function findPage(list: Bookmark[], url: string): Bookmark | undefined {
+  const key = urlKey(url), id = pageId(url)
+  let best: Bookmark | undefined, most = 0
+  for (const b of list) {
+    let known = pageKeys.get(b)
+    if (!known) pageKeys.set(b, known = [urlKey(b.url), pageId(b.url)])
+    const match = known[0] === key ? 2 : known[1] === id ? 1 : 0, n = match && match + (b.trashedAt ? 0 : 2)
+    if (n > most) { best = b; most = n }
+  }
+  return best
+}
+
+/** A new bookmark, or the one already there, put where the user wants it. */
+export function placed(found: Bookmark | undefined, url: string, title: string, to: { folder?: string | null; tag?: string }): Bookmark {
+  const now = Date.now()
+  const b: Bookmark = found ?? { id: crypto.randomUUID(), url: cleanUrl(url), title, note: '', tags: [], collectionId: null, favorite: false, createdAt: now, updatedAt: now, trashedAt: null }
+  const set = {
+    collectionId: to.folder !== undefined ? to.folder : b.collectionId,
+    tags: to.tag && !b.tags.includes(to.tag) ? [...b.tags, to.tag] : b.tags, trashedAt: null
+  }
+  return found ? revise(found, set) : { ...b, ...set }
+}
+
 export const isWeb = (url: unknown): url is string => typeof url === 'string' && /^https?:\/\/./i.test(url)
 
 /**

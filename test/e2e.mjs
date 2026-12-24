@@ -576,6 +576,74 @@ test('keeps its id and bookmarks when the folder it runs from moves', async () =
   } finally { rmSync(at, { recursive: true, force: true }) }
 })
 
+//what Chrome sends when the menu or the shortcut is used
+const menu = (worker, info, tab) => worker.evaluate(([info, tab]) => chrome.contextMenus.onClicked.dispatch(info, tab), [info, tab])
+const press = (worker, tab) => worker.evaluate(tab => chrome.commands.onCommand.dispatch('save-page', tab), tab)
+
+test('saves from the menu and the shortcut, with and without the panel', async ({ ctx, worker, open }) => {
+  await access(ctx, 'granted')
+  let page = await open()
+  await bring(page, file('a.json', small))
+  await visiting(page, 'https://elsewhere.test/', 'Elsewhere')
+  await page.locator('footer').getByText('Save to: Unsorted').click()
+  await page.getByRole('option', { name: 'Docs' }).click()
+  await press(worker, { url: 'https://quick.test/?utm_source=mail', title: 'Quick one' })
+  await page.locator('.toast').getByText('Saved to Docs').waitFor()
+  await shot(page, 'quick')
+  await click(page.locator('.toast'), 'Edit')
+  assert.equal(await page.getByLabel('Address', { exact: true }).inputValue(), 'https://quick.test/')
+  await click(page.locator('.sheet'), 'Done')
+  await click(page.locator('header'), 'Settings')
+  await click(page.locator('.sheet'), 'Choose folder')
+  await page.getByText('Last backup:').waitFor()
+  await page.locator('kbd').waitFor()
+  await shot(page, 'quick-settings')
+  await page.close()
+  //no panel: twice at once is still one bookmark
+  await Promise.all([menu(worker, { menuItemId: 'save-link', linkUrl: 'https://linked.test/a' }), menu(worker, { menuItemId: 'save-link', linkUrl: 'https://www.linked.test/a#top' })])
+  await press(worker, { url: 'chrome://settings', title: 'No' })
+  await worker.evaluate(() => new Promise(r => setTimeout(r, 400)))
+  page = await open()
+  await expand(page)
+  await row(page, 'linked.test/a').waitFor()
+  assert.equal(await row(page, 'linked.test').count(), 1)
+  assert.equal(await page.locator('.rows .item').count(), 6)
+  //the backup catches up although no panel was open then
+  const has = async () => Object.values(await backups(page)).some(x => x.includes('linked.test'))
+  for (let i = 0; !await has(); i++) { assert.ok(i < 40, 'never backed up'); await page.waitForTimeout(100) }
+  //opening the page gives the link its title, and tracking doesn't hide that it is saved
+  await visiting(page, 'http://linked.test/a?fbclid=9', 'A proper title')
+  await row(page, 'A proper title').waitFor()
+  await page.locator('footer').getByText('Saved in Docs').waitFor()
+  assert.deepEqual(page.errors, [])
+})
+
+test('search: best matches on top, Enter opens, typos forgiven, typing starts it', async ({ open }) => {
+  const page = await open()
+  const titles = ['Preact guide', 'Learn React', 'React docs', 'React', 'Reactive systems', 'Something else']
+  await bring(page, file('a.json', { ...small, bookmarks: titles.map((title, i) => ({ ...small.bookmarks[0], id: `r${i}`, title, url: `https://s${i}.test/`, tags: [], collectionId: i % 2 ? 'd' : 'h', createdAt: 1e12 - i })) }))
+  await page.evaluate(() => { window.opened = []; chrome.tabs.query = async () => []; chrome.tabs.create = async o => { opened.push(o.url) }; document.activeElement.blur() })
+  await page.keyboard.type('react')
+  assert.equal(await page.locator('#search').inputValue(), 'react')
+  assert.deepEqual((await levels(page)).slice(0, 5), ['Best matches', '-React', '-React docs', '-Reactive systems', '-Learn React'])
+  await shot(page, 'search')
+  await page.keyboard.press('Enter')
+  assert.deepEqual(await page.evaluate(() => opened), ['https://s3.test/'])
+  await page.locator('#search').fill('sometihng')
+  await page.getByText('No exact match').waitFor()
+  await row(page, 'Something else').waitFor()
+  await shot(page, 'typo')
+  await page.keyboard.press('Enter')
+  assert.equal((await page.evaluate(() => opened)).at(-1), 'https://s5.test/')
+  await page.locator('#search').fill('qqqqqq')
+  await page.locator('main .empty').waitFor()
+  await page.locator('#search').fill('react')
+  await layout(page, 'Cards')
+  await page.locator('#search').focus()
+  await shot(page, 'search-cards')
+  assert.deepEqual(page.errors, [])
+})
+
 test('panels in two windows stay in step', async ({ open }) => {
   const one = await open(), two = await open()
   await bring(one, file('a.json', library(3)))

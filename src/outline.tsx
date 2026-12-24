@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { t } from './i18n'
-import { isWeb, urlKey, words, type Bookmark } from './model'
+import { isWeb, words, type Bookmark } from './model'
 import {
-  canDrop, clearSelection, drop, edit, folderName, openEditor, pageKey, purge, query, restore, revealed, select, selection,
-  toggle, trash, trashed, tree, view, visit, type Dragged
+  canDrop, clearSelection, drop, edit, folderName, openEditor, pageMark, purge, query, restore, revealed, select, selection,
+  toggle, top, trash, trashed, tree, view, visit, type Dragged
 } from './store'
 import { cleanTag, host, type GroupRow, type GroupType, type TreeRow } from './tree'
 import { Danger, Icon, IconButton, CoverImage, Mark, SiteIcon, type IconName } from './ui'
@@ -11,7 +11,7 @@ import { place, scrollToRow, useWidth, useWindow } from './virtual'
 
 const GROUP = 32, PINNED = 3
 const CARD = 150, GAP = 8, EDGE = 10
-const icons: Record<GroupType, IconName> = { folder: 'folder', tag: 'tag', site: 'folder', date: 'date', favorites: 'star', unsorted: 'inbox', untagged: 'inbox', trash: 'trash' }
+const icons: Record<GroupType, IconName> = { best: 'search', folder: 'folder', tag: 'tag', site: 'folder', date: 'date', favorites: 'star', unsorted: 'inbox', untagged: 'inbox', trash: 'trash' }
 const inset = (depth: number) => ({ paddingInlineStart: `${8 + Math.min(depth, 8) * 16}px` })
 
 export type Edit = { sheet: 'folder'; id?: string; parent?: string } | { sheet: 'tag'; id: string }
@@ -52,6 +52,8 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
   const index = rows.findIndex(r => r.key === active)
 
   useLayoutEffect(() => { box.current!.scrollTop = 0 }, [view.value.by, view.value.sort, query.value])
+  //the arrow keys start from the best match
+  useLayoutEffect(() => { if (top.value) setActive(rows.find(r => r.kind === 'item' && r.b.id === top.value!.id)?.key) }, [query.value])
   useEffect(() => {
     const at = rows.findIndex(r => r.key === revealed.value)
     if (at < 0) return
@@ -136,7 +138,7 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
     pinned.push({ row: r, index: i })
   }
 
-  const hits = words(query.value), here = pageKey.value, picking = selection.value.size > 0
+  const hits = words(query.value), here = pageMark.value?.id, enter = top.value && rows.find(r => r.kind === 'item' && r.b.id === top.value!.id)?.key, picking = selection.value.size > 0
 
   const Group = ({ r, stuck }: { r: GroupRow; stuck?: boolean }) => {
     const tab = r.key === active && !stuck ? 0 : -1
@@ -161,7 +163,7 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
   const Item = ({ r, b }: { r: TreeRow; b: Bookmark }) => {
     const tab = r.key === active ? 0 : -1, by = view.value.by
     const extra = [
-      by !== 'folders' && b.collectionId ? folderName(b.collectionId) : '',
+      (by !== 'folders' || r.key.startsWith('best:')) && b.collectionId ? folderName(b.collectionId) : '',
       ...b.tags.map(cleanTag).filter(x => x && rows[r.parent]?.key !== `tag:${x}`).map(x => '#' + x)
     ].filter(Boolean).join('  ')
     const site = by === 'sites' ? '' : host(b.url), brief = view.value.rows !== 'comfortable' && !!site
@@ -211,7 +213,7 @@ export function Outline({ onEdit }: { onEdit: (what: Edit) => void }) {
             if (r.kind === 'group') return <div {...common} class="row group" aria-expanded={r.open} aria-label={`${r.title}, ${r.count}`} draggable={r.type === 'folder'}
               onClick={() => toggle(r)} onDragStart={e => lift(e, { folder: r.id })}>{Group({ r })}</div>
             if (r.kind === 'empty') return <div {...common} class="row none"><span style={inset(r.depth)}>{t('emptyFolder')}</span></div>
-            return <div {...common} class={cards ? 'row item card' : 'row item'} style={cards ? { ...place(w.tops[i]!, cardHeight), insetInlineStart: `${EDGE + column[i]! * (cardWidth + GAP)}px`, width: `${cardWidth}px` } : common.style} aria-label={r.b.title} aria-selected={selection.value.has(r.b.id)} data-here={!!here && urlKey(r.b.url) === here} data-trashed={!!r.b.trashedAt} draggable={!r.b.trashedAt}
+            return <div {...common} class={cards ? 'row item card' : 'row item'} style={cards ? { ...place(w.tops[i]!, cardHeight), insetInlineStart: `${EDGE + column[i]! * (cardWidth + GAP)}px`, width: `${cardWidth}px` } : common.style} aria-label={r.b.title} aria-selected={selection.value.has(r.b.id)} data-here={r.b.id === here} data-enter={r.key === enter} data-trashed={!!r.b.trashedAt} draggable={!r.b.trashedAt}
               onDragStart={e => lift(e, { ids: selection.value.has(r.b.id) ? [...selection.value] : [r.b.id] })}>{Item({ r, b: r.b })}</div>
           })}
         </div>
